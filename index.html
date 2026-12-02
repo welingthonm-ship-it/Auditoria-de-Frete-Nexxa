@@ -185,6 +185,15 @@ label.ubtn.mes select{font:inherit;border:0;background:transparent;color:var(--g
 .nx-login-box button{font:inherit;font-size:15px;font-weight:600;min-height:46px;border:0;border-radius:8px;background:var(--g2);color:#fff;cursor:pointer}
 .nx-login-box button:hover{background:var(--g1)}
 .nx-login-msg{margin:0;min-height:1.2em;color:var(--bad);font-size:13px}
+select.jst{font:inherit;font-size:13px;min-height:34px;border:1px solid #D5DFD8;border-radius:6px;padding:2px 6px;background:#fff;max-width:180px}
+select.jst.st-pendente{background:#FEF0C7;color:#93370D;border-color:#F7D27E}
+select.jst.st-analise{background:#EAF1FD;color:#175CD3;border-color:#B9D0F7}
+select.jst.st-justificado{background:#E6F4EA;color:#1E7A3C;border-color:#B7DEC3}
+select.jst.st-cobrar{background:#FDECEA;color:#B42318;border-color:#F3B8B1}
+input.jtx{font:inherit;font-size:13px;width:100%;min-width:220px;min-height:34px;border:1px solid #D5DFD8;border-radius:6px;padding:4px 8px}
+input.jtx:focus,select.jst:focus{outline:2px solid var(--g3)}
+.jpor{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.jdet{display:block;min-width:220px;max-width:360px;white-space:normal}
 @media(max-width:600px){.nx{padding:10px}.f{flex:1 1 140px}.f select,.f input[type=search]{max-width:none;width:100%}
  .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px 3px 8.5em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
 </style>
@@ -211,7 +220,8 @@ label.ubtn.mes select{font:inherit;border:0;background:transparent;color:var(--g
   <div class="sg"><div class="sg-h"><span class="n">3</span> Auditoria</div>
     <button type="button" role="tab" data-v="viagens" title="Viagens pagas"><span class="n">3.1</span> <span class="lab">Viagens pagas</span><span class="badge" id="b-viag" title="Viagens pagas acima da tabela"></span></button>
     <button type="button" role="tab" data-v="dup" title="Rotas duplicadas"><span class="n">3.2</span> <span class="lab">Rotas duplicadas</span><span class="badge" id="b-dup" title="Rotas com frete pago 2× ou mais"></span></button>
-    <button type="button" role="tab" data-v="conc" title="Conciliação"><span class="n">3.3</span> <span class="lab">Conciliação</span><span class="badge" id="b-conc"></span></button></div>
+    <button type="button" role="tab" data-v="conc" title="Conciliação"><span class="n">3.3</span> <span class="lab">Conciliação</span><span class="badge" id="b-conc"></span></button>
+    <button type="button" role="tab" data-v="just" title="Justificativas da auditoria"><span class="n">3.4</span> <span class="lab">Justificativas</span><span class="badge" id="b-just" title="Anomalias com valor ainda pendentes"></span></button></div>
   <div class="sg"><div class="sg-h"><span class="n">4</span> Configuração</div>
     <button type="button" role="tab" data-v="param" title="Parâmetros e tabela"><span class="n">4.1</span> <span class="lab">Parâmetros e tabela</span></button></div>
 </nav>
@@ -333,8 +343,11 @@ async function boot() {
   }
   DATA = d; recompute(true);
 }
+let justMes = null;
 function recompute(resetDates) {
   R = E.audit(DATA, opts);
+  const mAtual = MES || mesDe(DATA);
+  if (justMes !== mAtual) { justMes = mAtual; carregaJust(); }
   const ds = R.trips.map(t => t.d).filter(Boolean).sort();
   if (resetDates && ds.length) { $('#fDe').value = ds[0]; $('#fAte').value = ds[ds.length - 1]; }
   fillSelect('#fReg', R.trips.map(t => t.regiao), 'Todas');
@@ -376,6 +389,50 @@ function filt() {
 }
 const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
 
+// ---------- anomalias e justificativas ----------
+let JUST = {}, justTipo = '', justSt = '', justSoValor = true;
+const stDe = a => (JUST[a.chave] && JUST[a.chave].status) || 'pendente';
+function anomalias(T, dups) {
+  const L = [];
+  const add = (o) => L.push(Object.assign({cls: 't-warn', fin: Number.isFinite(o.valor) && Math.abs(o.valor) >= 0.01}, o));
+  for (const t of T) {
+    const base = {d: t.d, rota: t.rota, viag: String(t.v), transp: t.transp};
+    if (t.status === 'acima') add(Object.assign({}, base, {chave: 'acima:' + t.v, tipo: 'Acima da tabela', cls: 't-bad', valor: t.diff, det: `Pago ${brl(t.fd)} · tabela ${brl(t.refUsada)} (${t.refSrc})`}));
+    if (t.status === 'abaixo') add(Object.assign({}, base, {chave: 'abaixo:' + t.v, tipo: 'Abaixo da tabela', valor: t.diff, det: `Pago ${brl(t.fd)} · tabela ${brl(t.refUsada)} (${t.refSrc})`}));
+    if (t.status === 'sem-ref' && t.fd > 0 && !t.semViagem) add(Object.assign({}, base, {chave: 'semref:' + t.v, tipo: 'Sem valor na tabela', valor: t.fd, det: `Frete de distribuição ${brl(t.fd)} sem rota nem franquia na tabela`}));
+    if (t.semViagem) add(Object.assign({}, base, {chave: 'semviagem:' + t.v, tipo: 'Pago sem viagem atrelada', cls: 't-bad', valor: t.ft, det: `${brl(t.ft)} sem nota/CT-e na viagem${t.obs ? ' · ' + t.obs : ''}`}));
+    else if (t.flags.includes('Sem CT-e no Protheus')) add(Object.assign({}, base, {chave: 'semcte:' + t.v, tipo: 'Sem CT-e no Protheus', valor: t.ft, det: `Viagem paga (${brl(t.ft)}) não encontrada no Protheus`}));
+    if (t.flags.includes('Peso rota ≠ soma das notas')) add(Object.assign({}, base, {chave: 'pesorota:' + t.v, tipo: 'Peso da rota divergente', valor: NaN, det: `PESO ROTA ${kg(t.pesoRota)} · notas ${kg(t.peso)}`}));
+    if (t.flags.includes('Peso ≠ Protheus')) add(Object.assign({}, base, {chave: 'pesoprot:' + t.v, tipo: 'Peso diferente do Protheus', valor: NaN, det: `Fechamento ${kg(t.peso)} · Protheus ${kg(t.pesoProt)}`}));
+    if (t.flags.includes('Modal pago ≠ programado')) add(Object.assign({}, base, {chave: 'modalprog:' + t.v, tipo: 'Modal pago ≠ programado', valor: NaN, det: `Pago ${t.modal} (${t.tipo}) · programado ${t.prog ? t.prog.modal : '—'}`}));
+    if (t.flags.includes('Modal pago ≠ código da rota')) add(Object.assign({}, base, {chave: 'modalcod:' + t.v, tipo: 'Modal pago ≠ código da rota', valor: NaN, det: `Pago ${t.modal} (${t.tipo}) · rota ${E.modalFromCode(t.rota)}`}));
+    if (t.flags.includes('Ocupação acima da capacidade')) add(Object.assign({}, base, {chave: 'ocupalta:' + t.v, tipo: 'Ocupação acima da capacidade', valor: NaN, det: `${kg(t.peso)} em ${t.modal} de ${kg(t.capacidade)} (${pct(t.ocup)})`}));
+    if (t.flags.includes('Baixa ocupação')) add(Object.assign({}, base, {chave: 'ocupbaixa:' + t.v, tipo: 'Baixa ocupação', valor: NaN, det: `${kg(t.peso)} em ${t.modal} de ${kg(t.capacidade)} (${pct(t.ocup)}) · frete ${brl(t.ft)}`}));
+  }
+  const tr = $('#fTr').value, q = E.norm($('#fQ').value);
+  for (const g of dups) {
+    if (tr && !g.itens.some(i => i.transp === tr)) continue;
+    if (q && !g.rota.includes(q)) continue;
+    const vs = g.itens.map(i => i.v).join(', ');
+    if (g.tipo === 'frete-duplo') add({chave: 'dup:' + g.rota + '|' + g.d, tipo: 'Rota duplicada (frete 2×)', cls: 't-bad', d: g.d, rota: g.rota, viag: vs, transp: g.itens[0].transp, valor: g.excesso, det: `${g.n} viagens no mesmo dia · ${g.placas === 1 ? 'mesma placa' : g.placas + ' placas'} · fretes ${g.itens.map(i => brl(i.fd)).join(' + ')}`});
+    else add({chave: 'dupc:' + g.rota + '|' + g.d, tipo: 'Rota repetida no dia (complementar)', d: g.d, rota: g.rota, viag: vs, transp: g.itens[0].transp, valor: NaN, det: `${g.n} viagens · total pago ${brl(g.valor)}`});
+  }
+  return L;
+}
+function guardaJust() { if (!WEB) { try { localStorage.setItem('frete-just-' + (mesDe(DATA) || 'x'), JSON.stringify(JUST)); } catch (e) {} } }
+async function carregaJust() {
+  JUST = {};
+  const m = MES || mesDe(DATA);
+  try { if (WEB) JUST = await WEB.justificativas(m); else JUST = JSON.parse(localStorage.getItem('frete-just-' + m) || '{}') || {}; } catch (e) { JUST = {}; }
+  atualizaBadge();
+  if (view === 'just') render();
+}
+function atualizaBadge() {
+  if (!R) return;
+  const T = filt(), dups = R.dupPago.filter(inRangeG);
+  const n = anomalias(T, dups).filter(a => a.fin && stDe(a) === 'pendente').length;
+  const b = $('#b-just'); if (b) b.textContent = n || '';
+}
 // ---------- desenho ----------
 const inRangeG = g => (!$('#fDe').value || g.d >= $('#fDe').value) && (!$('#fAte').value || g.d <= $('#fAte').value) && ($('#fGen').checked || !g.generic);
 function render() {
@@ -397,6 +454,7 @@ function render() {
   $('#b-viag').textContent = acima.length || '';
   $('#b-dup').textContent = dupDuplo.length || '';
   $('#b-conc').textContent = conc || '';
+  { const n = anomalias(T, dups).filter(a => a.fin && stDe(a) === 'pendente').length; $('#b-just').textContent = n || ''; }
 
   if (view !== 'resumo') {
     $('#app').innerHTML = `<section class="card"><div id="painel"></div></section>`;
@@ -750,6 +808,64 @@ const PANELS = {
     document.querySelectorAll('.mapVer').forEach(b => b.onclick = () => { $('#fQ').value = '/' + b.dataset.uf; go('viagens'); });
     wireTable('tUF', cols, {sort});
     document.querySelectorAll('#tUF tbody tr').forEach(tr => { const td = tr.querySelector('td b'); if (td) { tr.classList.add('click'); tr.onclick = () => { mapUF = td.textContent; render(); window.scrollTo({top: 0}); }; } });
+  },
+  just(T, dups) {
+    const L = anomalias(T, dups);
+    const tipos = {}; L.forEach(a => { tipos[a.tipo] = (tipos[a.tipo] || 0) + 1; });
+    let rows = L;
+    if (justTipo) rows = rows.filter(a => a.tipo === justTipo);
+    else if (justSoValor) rows = rows.filter(a => a.fin);
+    if (justSt) rows = rows.filter(a => stDe(a) === justSt);
+    const fin = L.filter(a => a.fin);
+    const tot = sum(fin, a => Math.abs(a.valor)), pend = fin.filter(a => stDe(a) === 'pendente'), cobrar = fin.filter(a => stDe(a) === 'cobrar'), ok = fin.filter(a => stDe(a) === 'justificado');
+    const ST = {pendente: 'Pendente', analise: 'Em análise', justificado: 'Justificado', cobrar: 'Cobrar transportadora'};
+    const cols = [
+      {k: 'tipo', l: 'Anomalia', v: a => a.tipo, h: a => `<span class="tag ${a.cls}">${esc(a.tipo)}</span>`},
+      {k: 'rota', l: 'Rota', v: a => a.rota, h: a => `<b>${esc(a.rota)}</b>`},
+      {k: 'd', l: 'Data', v: a => a.d, f: dBR},
+      {k: 'valor', l: 'Valor em questão', n: 1, v: a => a.valor, h: a => a.fin ? `<b>${esc(brl(a.valor))}</b>` : '<span class="t-mut">—</span>'},
+      {k: 'jsit', l: 'Situação', v: a => ST[stDe(a)], h: a => `<select class="jst st-${stDe(a)}" data-k="${esc(a.chave)}" aria-label="Situação">${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${stDe(a) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`},
+      {k: 'txt', l: 'Justificativa', v: a => (JUST[a.chave] || {}).texto || '', h: a => { const j = JUST[a.chave] || {}; return `<input class="jtx" data-k="${esc(a.chave)}" value="${esc(j.texto || '')}" placeholder="Descreva o motivo ou a ação" maxlength="500" aria-label="Justificativa">${j.por || j.em ? `<small class="jpor">${esc(j.por || '')}${j.em ? ' · ' + esc(new Date(j.em).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})) : ''}</small>` : ''}`; }},
+      {k: 'det', l: 'O que foi encontrado', v: a => a.det, h: a => `<span class="jdet">${esc(a.det)}</span>`},
+      {k: 'v', l: 'Viagem', v: a => a.viag},
+      {k: 'transp', l: 'Transportadora', v: a => a.transp, h: a => esc(String(a.transp || '').split(' ').slice(0, 3).join(' '))}
+    ];
+    const sort = null;
+    const PRI = {'Rota duplicada (frete 2×)': 1, 'Acima da tabela': 2, 'Pago sem viagem atrelada': 3, 'Sem CT-e no Protheus': 4, 'Abaixo da tabela': 5, 'Sem valor na tabela': 6};
+    rows = rows.slice().sort((x, y) => (PRI[x.tipo] || 9) - (PRI[y.tipo] || 9) || Math.abs(y.valor || 0) - Math.abs(x.valor || 0));
+    const tsel = `<label class="f">Anomalia<select id="jTipo"><option value="">${justSoValor ? 'Com impacto financeiro' : 'Todas'}</option>${Object.entries(tipos).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<option value="${esc(t)}" ${t === justTipo ? 'selected' : ''}>${esc(t)} (${n})</option>`).join('')}</select></label>`;
+    const ssel = `<label class="f">Situação<select id="jSt"><option value="">Todas</option>${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${k === justSt ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    const chk = `<label class="chk"><input type="checkbox" id="jFin" ${justSoValor ? 'checked' : ''}> Só com impacto financeiro</label>`;
+    $('#painel').innerHTML = `<div class="bar"><h2 style="margin:0" id="just-h">Justificativas da auditoria</h2><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">${tsel}${ssel}${chk}</div></div>
+      <div class="sgrid" style="margin-bottom:14px">
+        <div class="sc"><div class="shead"><h3>Anomalias com valor</h3></div><div class="big">${fmtN.format(fin.length)}</div><div class="sub">${brl0(tot)} em questão · ${fmtN.format(L.length - fin.length)} alertas operacionais</div></div>
+        <div class="sc warn"><div class="shead"><h3>Pendentes</h3></div><div class="big">${fmtN.format(pend.length)}</div><div class="sub">${brl0(sum(pend, a => Math.abs(a.valor)))} sem justificativa</div></div>
+        <div class="sc"><div class="shead"><h3>Justificadas</h3></div><div class="big">${fmtN.format(ok.length)}</div><div class="sub">${brl0(sum(ok, a => Math.abs(a.valor)))} aceitos como corretos</div></div>
+        <div class="sc bad"><div class="shead"><h3>Cobrar transportadora</h3></div><div class="big">${brl0(sum(cobrar, a => Math.abs(a.valor)))}</div><div class="sub">${fmtN.format(cobrar.length)} anomalias a descontar ou cobrar</div></div>
+      </div>
+      <p class="note" style="margin:0 0 10px">Cada anomalia recebe uma situação e um texto. ${WEB ? 'Fica salvo no banco do mês e todos com acesso veem.' : 'Neste link do Claude fica salvo só neste navegador; na versão web (Vercel) fica no banco para todos.'} <span id="jMsg"></span></p>` +
+      table('tJust', cols, rows, {sort, key: a => a.chave, stack: true});
+    $('#jTipo').onchange = e => { justTipo = e.target.value; render(); };
+    $('#jSt').onchange = e => { justSt = e.target.value; render(); };
+    $('#jFin').onchange = e => { justSoValor = e.target.checked; justTipo = ''; render(); };
+    const byK = new Map(L.map(a => [a.chave, a]));
+    const salvar = async (k, patch, el) => {
+      const a = byK.get(k); const j = Object.assign({status: stDe(a), texto: (JUST[k] || {}).texto || ''}, JUST[k] || {}, patch, {tipo: a.tipo, valor: a.valor, por: WEB && WEB.acesso ? WEB.acesso.usuario : 'este navegador', em: new Date().toISOString()});
+      JUST[k] = j; guardaJust();
+      const m = $('#jMsg');
+      try { if (WEB) await WEB.salvarJust(MES || mesDe(DATA), k, j); if (m) { m.textContent = '✓ Salvo.'; m.className = 't-ok'; } }
+      catch (e) { if (m) { m.textContent = 'Não foi salvo: ' + (e.message || e); m.className = 't-bad'; } }
+      if (el && el.classList.contains('jst')) el.className = 'jst st-' + j.status;
+      atualizaBadge();
+    };
+    document.querySelectorAll('#tJust .jst').forEach(s => s.onchange = () => salvar(s.dataset.k, {status: s.value}, s));
+    document.querySelectorAll('#tJust .jtx').forEach(i => i.onchange = () => {
+      const k = i.dataset.k, cur = stDe(byK.get(k));
+      salvar(k, {texto: i.value.trim(), status: i.value.trim() && cur === 'pendente' ? 'analise' : cur});
+      const s = document.querySelector(`#tJust .jst[data-k="${CSS.escape(k)}"]`); if (s && i.value.trim() && s.value === 'pendente') { s.value = 'analise'; s.className = 'jst st-analise'; }
+    });
+    wireTable('tJust', cols, {sort});
+    EXPORT = {cols, rows, name: 'justificativas'};
   },
   param() {
     const mods = Object.keys(R.cap);

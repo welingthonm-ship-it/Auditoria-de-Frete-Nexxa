@@ -76,6 +76,20 @@
       const {error} = await client.from('frete_meses').upsert({mes, dados, arquivos: dados.files || null, atualizado_em: new Date().toISOString()});
       if (error) throw error;
     },
+    async justificativas(mes) {
+      const out = {}; let de = 0;
+      for (;;) {
+        const {data, error} = await client.from('frete_justificativas').select('chave,status,texto,por_nome,atualizado_em').eq('mes', mes).range(de, de + 999);
+        if (error) throw error;
+        (data || []).forEach(r => { out[r.chave] = {status: r.status, texto: r.texto || '', por: r.por_nome || '', em: r.atualizado_em}; });
+        if (!data || data.length < 1000) break; de += 1000;
+      }
+      return out;
+    },
+    async salvarJust(mes, chave, j) {
+      const {error} = await client.from('frete_justificativas').upsert({mes, chave, tipo: j.tipo || null, status: j.status, texto: j.texto || null, valor: Number.isFinite(j.valor) ? j.valor : null, por_nome: (acesso && acesso.usuario) || '', atualizado_em: new Date().toISOString()});
+      if (error) throw error;
+    },
     async sair() { try { await client.auth.signOut(); } finally { location.reload(); } }
   };
 })();

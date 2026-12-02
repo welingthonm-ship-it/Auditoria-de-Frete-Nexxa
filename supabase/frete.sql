@@ -77,3 +77,28 @@ $$;
 -- Liberar o carregamento para um usuário:
 --   insert into public.frete_carregadores (user_id, obs)
 --   select user_id, 'Nome' from public.acessos where usuario = 'usuario';
+
+-- Justificativas das anomalias (uma por anomalia e mês) — aplicado em 02/12/2026
+create table if not exists public.frete_justificativas (
+  mes            text not null check (mes ~ '^[0-9]{4}-[0-9]{2}$'),
+  chave          text not null,
+  tipo           text,
+  status         text not null default 'pendente' check (status in ('pendente','analise','justificado','cobrar')),
+  texto          text,
+  valor          numeric,
+  por_nome       text,
+  atualizado_em  timestamptz not null default now(),
+  atualizado_por uuid default auth.uid(),
+  primary key (mes, chave)
+);
+alter table public.frete_justificativas enable row level security;
+drop policy if exists "frete ler justificativas" on public.frete_justificativas;
+create policy "frete ler justificativas" on public.frete_justificativas for select to authenticated using (public.frete_pode_ver());
+drop policy if exists "frete gravar justificativas" on public.frete_justificativas;
+create policy "frete gravar justificativas" on public.frete_justificativas for insert to authenticated with check (public.frete_pode_ver());
+drop policy if exists "frete alterar justificativas" on public.frete_justificativas;
+create policy "frete alterar justificativas" on public.frete_justificativas for update to authenticated using (public.frete_pode_ver()) with check (public.frete_pode_ver());
+drop policy if exists "frete apagar justificativas" on public.frete_justificativas;
+create policy "frete apagar justificativas" on public.frete_justificativas for delete to authenticated using (public.frete_pode_editar());
+revoke all on public.frete_justificativas from anon;
+grant select, insert, update, delete on public.frete_justificativas to authenticated;
