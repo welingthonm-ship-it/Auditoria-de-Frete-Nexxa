@@ -57,3 +57,23 @@ grant execute on function public.frete_pode_editar() to authenticated;
 
 -- Para liberar outro perfil:
 --   insert into public.frete_perfis (perfil, obs) values ('perfil', 'Descrição');
+
+-- Quem pode carregar arquivos na Auditoria de Fretes sem ser editor da Torre de Controle (aplicado em 02/12/2026)
+create table if not exists public.frete_carregadores (
+  user_id   uuid primary key references auth.users on delete cascade,
+  obs       text,
+  criado_em timestamptz not null default now()
+);
+alter table public.frete_carregadores enable row level security;
+revoke all on public.frete_carregadores from anon, authenticated;
+
+create or replace function public.frete_pode_editar() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.frete_pode_ver() and (
+    public.eh_editor() or exists (select 1 from public.frete_carregadores c where c.user_id = auth.uid())
+  )
+$$;
+
+-- Liberar o carregamento para um usuário:
+--   insert into public.frete_carregadores (user_id, obs)
+--   select user_id, 'Nome' from public.acessos where usuario = 'usuario';
