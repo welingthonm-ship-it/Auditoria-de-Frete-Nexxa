@@ -26,6 +26,7 @@ O portal reconhece cada arquivo pelo conteúdo, lê tudo no navegador e calcula:
 | `index.html` | Página do portal (layout Nexxa, abas, mapa, upload) |
 | `engine.js` | Leitura das planilhas e regras da auditoria |
 | `brasil.js` | Contorno dos estados (o mesmo da Torre de Controle) |
+| `favicon.svg`, `*.png` | Ícone da aba (moeda $ do portal) |
 | `site/config.js` | URL e chave pública do Supabase |
 | `site/web.js` | Login e gravação/leitura dos meses no Supabase |
 | `supabase/frete.sql` | Tabelas e regras de acesso (já aplicadas) |
