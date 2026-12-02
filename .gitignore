@@ -1,0 +1,11 @@
+# Dados operacionais e financeiros (não versionar)
+data/
+dados/
+*.csv
+*.xlsx
+*.xls
+*.xlt
+*.pdf
+.DS_Store
+node_modules/
+.vercel

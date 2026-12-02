@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoria de Fretes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+/* VOICE: igual à Torre de Controle Nexxa — sóbrio, operacional, verde da marca.
+   IDEA: o mesmo portal da Torre, agora olhando o custo: caminhão com moeda $ no baú.
+   PICTURE: faixa verde-escura com os cards de custo (frete, R$/kg, excedente) e ícones de $.
+   COLOUR and TYPE: verdes Nexxa #0B3B22 #2E8B4A #45A85F, fundo #F4F7F5; Inter + Source Serif nos números grandes.
+   LAYOUT: menu lateral numerado recolhível, banner com logo, filtros em cartão, conteúdo à direita. */
+:root{color-scheme:light;--g1:#0B3B22;--g2:#2E8B4A;--g3:#45A85F;--soft:#EAF5EE;--bg:#F4F7F5;--fg:#16241B;--mut:#5B6B61;--line:#E1E9E3;--ok:#1E8E4A;--warn:#D08A06;--bad:#C8382D;--r:10px;
+ --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--serif:"Source Serif 4",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--sans);overflow-x:clip}
+.nx{display:flex;flex-direction:column;gap:18px;padding:16px;max-width:1500px;margin:0 auto}
+@media(min-width:900px){.nx{display:grid;grid-template-columns:236px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
+ .nx>*{grid-column:2;margin-bottom:18px}.nx>.side{grid-column:1;grid-row:1/span 40;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;margin-bottom:0}
+ .nx.off{grid-template-columns:62px minmax(0,1fr)}}
+/* menu lateral */
+.side{background:#fff;border:1px solid var(--line);border-top:4px solid var(--g2);border-radius:var(--r);padding:8px;display:flex;flex-direction:column;gap:2px}
+.side button{font:inherit;display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;color:var(--mut);border:0;border-left:3px solid transparent;border-radius:6px;padding:8px 10px;line-height:1.3;cursor:pointer;min-height:38px}
+.side button:hover{color:var(--g1);background:var(--soft)}
+.side button[aria-selected=true]{color:var(--g1);background:var(--soft);border-left-color:var(--g2);font-weight:600}
+.side button:focus-visible{outline:2px solid var(--g2);outline-offset:-2px}
+.sg{display:flex;flex-direction:column;gap:1px;padding:6px 0;border-top:1px solid var(--line)}
+.sg-h{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:6px 10px 4px;font-weight:600;display:flex;gap:8px}
+.n{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px;min-width:24px}
+.side button[aria-selected=true] .n{color:var(--g2)}
+.lab{flex:1}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#DC6803;color:#fff;font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.badge:empty{display:none}
+.tg{font-size:13px!important}.tg .i2{display:none}
+.off .tg .i1{display:none}.off .tg .i2{display:inline}
+@media(min-width:900px){.off .side{padding:8px 4px}.off .side .lab,.off .side .badge{display:none}.off .side .sg-h{font-size:0;justify-content:center;padding:6px 0 2px}.off .side .sg-h .n{font-size:11px;min-width:0}.off .side button{justify-content:center;padding:8px 2px;gap:0}.off .side .n{min-width:0}}
+@media(max-width:899px){.side{flex-direction:row;flex-wrap:wrap}.sg{flex-direction:row;flex-wrap:wrap;border-top:0;padding:0}.sg-h{display:none}.side button{width:auto}.off .side .sg{display:none}}
+/* banner */
+.banner{background:#fff;border:1px solid var(--line);border-top:4px solid var(--g2);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 3px rgba(16,40,24,.06)}
+.toprow{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand img{display:block;height:40px;width:auto;max-width:60vw}
+.brand>div:last-child{border-left:1px solid var(--line);padding-left:16px;display:flex;align-items:center;gap:12px}
+.coin{width:40px;height:40px;flex:none}
+h1{margin:0;color:var(--g1);font-size:22px;font-weight:600;line-height:1.2}
+.subt{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut)}
+.util{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.ubtn{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:#fff;color:var(--g1);cursor:pointer;min-height:40px;white-space:nowrap}
+.ubtn:hover{background:var(--soft)}
+.ubtn.pri{background:var(--g2);border-color:var(--g2);color:#fff}.ubtn.pri:hover{background:var(--g1)}
+.ubtn:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--g3);outline-offset:2px}
+.fontes{display:flex;flex-wrap:wrap;gap:6px}
+.src{font-size:12px;color:var(--mut);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.src b{color:var(--g1);font-weight:600}
+.src.no{background:#FEF3F2;color:#B42318}
+/* filtros */
+.per{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 16px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.f select,.f input,.inp{font:inherit;font-size:15px;min-height:40px;padding:7px 10px;border:1px solid #D5DFD8;border-radius:var(--r);background:#fff;color:var(--fg);max-width:260px}
+.f input[type=search]{width:230px}
+.f input:focus,.f select:focus,.inp:focus{outline:2px solid var(--g3);border-color:var(--g3)}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px;color:var(--fg)}
+.chk input{width:18px;height:18px;accent-color:var(--g2)}
+.btn{font:inherit;font-size:14px;background:var(--g2);color:#fff;border:0;border-radius:6px;padding:9px 16px;cursor:pointer;min-height:40px}
+.btn:hover{background:var(--g1)}
+.btn.sec{background:#fff;color:var(--g1);border:1px solid var(--line)}.btn.sec:hover{background:var(--soft)}
+/* hero */
+#app{display:flex;flex-direction:column;gap:18px}
+.hero{background:linear-gradient(160deg,#0B3B22 0%,#14532F 100%);color:#fff;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 4px 14px rgba(11,59,34,.18)}
+.hero-lead{margin:0;color:#CFE8D7;font-size:15px}.hero-lead b{color:#fff;font-weight:600}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.hcard{display:flex;flex-direction:column;gap:8px;align-items:flex-start;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:var(--r);padding:16px;color:#CFE8D7}
+.hcard.ok{color:#7CDB98}.hcard.warn{color:#F4C152}.hcard.bad{color:#FF9A8F}
+.hcard>div{min-width:0}
+.hcard h3{margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#CFE8D7}
+.ico{width:44px;height:33px;flex:none}
+.hbig{font-family:var(--serif);font-size:clamp(22px,1.9vw,30px);line-height:1.1;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hsub{font-size:12.5px;color:#CFE8D7;font-variant-numeric:tabular-nums}
+/* cards brancos */
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.sc{background:#fff;border:1px solid var(--line);border-top:3px solid var(--g2);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:4px;box-shadow:0 1px 2px rgba(16,40,24,.05)}
+.sc.warn{border-top-color:var(--warn)}.sc.bad{border-top-color:var(--bad)}
+.shead{display:flex;align-items:center;gap:8px;color:var(--g2)}.sc.warn .shead{color:var(--warn)}.sc.bad .shead{color:var(--bad)}
+.shead h3{margin:0;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.ico-s{width:20px;height:20px;flex:none}
+.big{font-family:var(--serif);font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter{display:block;height:8px;background:#EDF2EE;border-radius:4px;overflow:hidden;margin:4px 0 2px}.meter b{display:block;height:100%;border-radius:4px;background:var(--g2)}
+.sub{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:0 1px 2px rgba(16,40,24,.05)}
+.card h2,.sech{margin:0 0 8px;font-size:17px;font-weight:600;color:var(--g1);border-left:4px solid var(--g2);padding-left:10px;line-height:1.3}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
+.note{font-size:12.5px;color:var(--mut);margin:8px 0 0}
+/* tabelas */
+.scroll{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:#fff;text-align:left;font-weight:600;color:var(--g2);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th.s{cursor:pointer;user-select:none}th.s:hover{color:var(--g1)}
+th.nn,td.nn{text-align:right;white-space:nowrap}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
+.heat td,.heat th{text-align:center;border:2px solid #fff}
+.heat td{font-weight:600;padding:9px 4px;border-radius:4px}
+.heat td.hc{cursor:pointer}.heat td.hc:hover{outline:2px solid var(--g1);outline-offset:-2px}
+.heat th:first-child{text-align:left}
+.heat small{display:block;font-weight:400;font-size:11px;opacity:.85}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;margin:1px 3px 1px 0;white-space:nowrap}
+.t-bad{color:#B42318;background:#FDECEA}.t-warn{color:#B54708;background:#FEF0C7}.t-ok{color:#1E7A3C;background:#E6F4EA}.t-mut{color:#475467;background:#F2F4F7}
+b.t-bad,span.t-bad.plain{background:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;margin-bottom:12px}
+.more{margin-top:10px}
+.mini{display:flex;flex-direction:column;gap:8px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:10px;align-items:center;font-size:13px}
+.mrow .tr{height:12px;background:#EDF2EE;border-radius:3px;overflow:hidden;position:relative}
+.mrow .tr i{position:absolute;inset:0 auto 0 0;background:var(--bad);border-radius:3px}
+.mrow b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.mlab{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.det td{background:var(--soft);font-size:13px}
+.det dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px;margin:0}
+.det dt{color:var(--mut);font-size:12px}.det dd{margin:0 0 6px}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+.params label{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:8px;margin:6px 0;font-size:13px}
+.params input{font:inherit;font-size:15px;min-height:38px;padding:0 8px;border:1px solid #D5DFD8;border-radius:6px;background:#fff;width:100%}
+.empty{padding:24px;text-align:center;color:var(--mut)}
+.loading{padding:60px 16px;text-align:center;color:var(--mut)}
+dialog{border:1px solid var(--line);border-top:4px solid var(--g2);border-radius:12px;padding:0;max-width:min(680px,94vw);width:100%;box-shadow:0 20px 40px rgba(16,24,40,.25)}
+dialog::backdrop{background:rgba(16,24,40,.45)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg-h h2{margin:0;font-size:17px;color:var(--g1)}
+.dz{margin:16px 18px;border:2px dashed #BFD3C5;border-radius:var(--r);padding:24px 18px;text-align:center}
+.dz.on{background:var(--soft);border-color:var(--g2)}
+.dlg-b{padding:0 18px 18px}
+.log{font-size:13px;margin:0;padding:0;list-style:none}
+.log li{padding:5px 8px;border-radius:6px;margin-bottom:4px}
+.assin{text-align:center;font-size:10px;color:var(--mut);opacity:.8;padding:8px 0}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:980px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+.mapbox{position:relative;background:#EEF5F8;border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.ufg{cursor:pointer;outline:none}.ufg:hover path,.ufg:focus path{stroke:#D08A06;stroke-width:.22}
+.mleg{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin-top:6px}
+.mleg i{flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,#2E9E57 62%,#E9EDEA),color-mix(in srgb,#F4C152 62%,#E9EDEA),color-mix(in srgb,#C8382D 62%,#E9EDEA))}
+.mapside{display:flex;flex-direction:column;gap:10px;max-height:720px;min-height:0}
+.brcard{background:#0B3B22;color:#EAF5EE;border-radius:var(--r);padding:14px 16px}
+.brcard .brh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.brcard .brh span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#CFE8D7;font-weight:600}
+.brcard .brh b{font-family:var(--serif);font-size:26px;color:#fff;font-weight:400;white-space:nowrap}
+.brcard .kv span{color:#CFE8D7}.brcard .kv b{color:#fff}.brcard .kv b.ndv{color:#F4C152}
+.brcard details{font-size:13px;margin-top:6px}.brcard summary{cursor:pointer;color:#CFE8D7}
+.brcard .mrow{grid-template-columns:minmax(0,1fr) auto;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.uflist{overflow:auto;border:1px solid var(--line);border-radius:var(--r);background:#fff;flex:1;min-height:200px}
+.ufitem{border-bottom:1px solid var(--line)}.ufitem.on{background:var(--soft)}
+.ufrow{font:inherit;display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:9px 12px;cursor:pointer;color:var(--fg);min-height:44px}
+.ufrow:hover{background:var(--soft)}.ufrow:focus-visible{outline:2px solid var(--g2);outline-offset:-2px}
+.ufrow .dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.15)}
+.ufn{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ufn b{color:var(--g1)}
+.ufv{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13.5px}.ufv small{display:block;font-weight:400;color:var(--mut);font-size:11.5px}
+.ufdet{padding:0 12px 12px}
+.mapdet .mrow,.ufdet .mrow{grid-template-columns:minmax(0,1fr) auto;padding:3px 0;border-bottom:1px solid var(--line)}
+.ml{fill:#16241B;pointer-events:none}
+
+.mtip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(16,40,24,.18);padding:8px 10px;font-size:12.5px;line-height:1.4;z-index:3;min-width:170px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13.5px;margin:6px 0 4px}
+.kv span{color:var(--mut)}.kv b{text-align:right;font-variant-numeric:tabular-nums}.kv b.ndv{color:#B54708}
+.mh3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:14px 0 6px;font-weight:600}
+.mapdet .mrow{grid-template-columns:minmax(0,1fr) auto;padding:3px 0;border-bottom:1px solid var(--line)}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#EDF2EE;margin:8px 0 4px}
+.split b{display:block;height:100%}
+.cat .tr i{background:#D08A06}
+label.ubtn.mes{display:inline-flex;align-items:center;gap:6px;cursor:default}
+label.ubtn.mes select{font:inherit;border:0;background:transparent;color:var(--g1);font-weight:600}
+.ubtn[hidden],label.ubtn[hidden]{display:none}
+.nx-login{position:fixed;inset:0;z-index:2000;background:linear-gradient(160deg,#0B3B22,#14532F);display:flex;align-items:center;justify-content:center;padding:16px}
+.nx-login-box{background:#fff;border-radius:14px;border-top:5px solid var(--g2);padding:26px 24px;width:min(380px,100%);display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.nx-login-box img{height:36px;width:auto;align-self:flex-start}
+.nx-login-box h1{font-size:22px}.nx-login-sub{margin:-6px 0 4px;color:var(--mut);font-size:13.5px}
+.nx-login-box label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.nx-login-box input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid #D5DFD8;border-radius:8px}
+.nx-login-box input:focus{outline:2px solid var(--g3);border-color:var(--g3)}
+.nx-login-box button{font:inherit;font-size:15px;font-weight:600;min-height:46px;border:0;border-radius:8px;background:var(--g2);color:#fff;cursor:pointer}
+.nx-login-box button:hover{background:var(--g1)}
+.nx-login-msg{margin:0;min-height:1.2em;color:var(--bad);font-size:13px}
+@media(max-width:600px){.nx{padding:10px}.f{flex:1 1 140px}.f select,.f input[type=search]{max-width:none;width:100%}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px 3px 8.5em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead&&t.tHead.rows[0].cells[i]?t.tHead.rows[0].cells[i].textContent.replace(/[▲▼]/g,''):''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="i-truck" viewBox="0 0 64 48"><rect x="3" y="8" width="36" height="26" rx="3" fill="currentColor"/><path d="M41 15h11.5l8.5 9.5V34H41z" fill="currentColor"/><path d="M45 18h6.5l5 6H45z" fill="var(--icobg,#0B3B22)"/><circle cx="15" cy="37" r="5.5" fill="currentColor" stroke="var(--icobg,#0B3B22)" stroke-width="2.5"/><circle cx="50" cy="37" r="5.5" fill="currentColor" stroke="var(--icobg,#0B3B22)" stroke-width="2.5"/><circle cx="21" cy="21" r="9.5" fill="var(--icobg,#0B3B22)"/><text x="21" y="26.5" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="15" fill="currentColor">$</text></symbol>
+  <symbol id="i-kg" viewBox="0 0 64 48"><path d="M14 14h22l6 28H8z" fill="currentColor"/><circle cx="25" cy="10" r="5" fill="none" stroke="currentColor" stroke-width="3"/><text x="25" y="35" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="11" fill="var(--icobg,#0B3B22)">kg</text><circle cx="49" cy="20" r="11" fill="currentColor"/><circle cx="49" cy="20" r="8" fill="none" stroke="var(--icobg,#0B3B22)" stroke-width="1.5"/><text x="49" y="25" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="13" fill="var(--icobg,#0B3B22)">$</text></symbol>
+  <symbol id="i-up" viewBox="0 0 64 48"><circle cx="26" cy="26" r="17" fill="currentColor"/><circle cx="26" cy="26" r="13" fill="none" stroke="var(--icobg,#0B3B22)" stroke-width="2"/><text x="26" y="33" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="19" fill="var(--icobg,#0B3B22)">$</text><path d="M52 34V10M44 18l8-8 8 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dup" viewBox="0 0 64 48"><rect x="4" y="6" width="30" height="20" rx="3" fill="currentColor" opacity=".55"/><rect x="14" y="16" width="30" height="20" rx="3" fill="currentColor"/><circle cx="50" cy="32" r="11" fill="currentColor" stroke="var(--icobg,#0B3B22)" stroke-width="2"/><text x="50" y="37" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="13" fill="var(--icobg,#0B3B22)">2×</text></symbol>
+ </defs>
+</svg>
+<div class="nx" id="nx">
+<nav class="side" role="tablist" aria-label="Menu">
+  <button type="button" class="tg" id="tg" aria-expanded="true"><span class="n i1" aria-hidden="true">«</span><span class="n i2" aria-hidden="true">»</span> <span class="lab">Recolher menu</span></button>
+  <div class="sg"><div class="sg-h"><span class="n">1</span> Visão geral</div>
+    <button type="button" role="tab" data-v="resumo" title="Resumo do mês"><span class="n">1.1</span> <span class="lab">Resumo do mês</span></button></div>
+  <div class="sg"><div class="sg-h"><span class="n">2</span> Custo de frete</div>
+    <button type="button" role="tab" data-v="rotas" title="Custo por rota"><span class="n">2.1</span> <span class="lab">Custo por rota</span></button>
+    <button type="button" role="tab" data-v="cidades" title="Custo por cidade"><span class="n">2.2</span> <span class="lab">Custo por cidade</span></button>
+    <button type="button" role="tab" data-v="mapa" title="Mapa por estado"><span class="n">2.3</span> <span class="lab">Mapa por estado</span></button></div>
+  <div class="sg"><div class="sg-h"><span class="n">3</span> Auditoria</div>
+    <button type="button" role="tab" data-v="viagens" title="Viagens pagas"><span class="n">3.1</span> <span class="lab">Viagens pagas</span><span class="badge" id="b-viag" title="Viagens pagas acima da tabela"></span></button>
+    <button type="button" role="tab" data-v="dup" title="Rotas duplicadas"><span class="n">3.2</span> <span class="lab">Rotas duplicadas</span><span class="badge" id="b-dup" title="Rotas com frete pago 2× ou mais"></span></button>
+    <button type="button" role="tab" data-v="conc" title="Conciliação"><span class="n">3.3</span> <span class="lab">Conciliação</span><span class="badge" id="b-conc"></span></button></div>
+  <div class="sg"><div class="sg-h"><span class="n">4</span> Configuração</div>
+    <button type="button" role="tab" data-v="param" title="Parâmetros e tabela"><span class="n">4.1</span> <span class="lab">Parâmetros e tabela</span></button></div>
+</nav>
+
+<header class="banner">
+  <div class="toprow">
+    <div class="brand">
+      <img alt="Nexxa" src="nexxa-logo.png">
+      <div>
+        <svg class="coin" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#2E8B4A"/><circle cx="20" cy="20" r="14.5" fill="none" stroke="#EAF5EE" stroke-width="1.5"/><text x="20" y="27" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="20" fill="#fff">$</text></svg>
+        <div><h1 id="titulo">Auditoria de Fretes</h1><div class="subt" id="subtitulo">Custo de frete</div></div>
+      </div>
+    </div>
+    <div class="util">
+      <button class="ubtn pri" id="btnUp" type="button"><span aria-hidden="true">⬆</span> Carregar arquivos do mês</button>
+      <label class="ubtn mes" id="mesBox" hidden>Mês <select id="selMes" aria-label="Mês"></select></label>
+      <button class="ubtn" id="btnCsv" type="button"><span aria-hidden="true">📊</span> Exportar (CSV)</button>
+      <button class="ubtn" id="btnSair" type="button" hidden>Sair</button>
+    </div>
+  </div>
+  <div class="fontes" id="fontes"></div>
+</header>
+
+<div class="per" id="filtros">
+  <label class="f">Data da viagem de<input type="date" id="fDe"></label>
+  <label class="f">até<input type="date" id="fAte"></label>
+  <label class="f">Região<select id="fReg"></select></label>
+  <label class="f">Modal<select id="fMod"></select></label>
+  <label class="f">Transportadora<select id="fTr"></select></label>
+  <label class="f">Rota, cidade, placa ou viagem<input type="search" id="fQ" placeholder="ex.: SCTR644, CURITIBA"></label>
+  <label class="chk"><input type="checkbox" id="fGen" checked> Incluir rotas de não distribuição (REPO / EXTRA / BACKUP / COLETA)</label>
+  <button class="btn sec" id="btnLimpar" type="button">Limpar filtros</button>
+</div>
+
+<main id="app"><div class="loading" id="loadmsg">Carregando…</div></main>
+<div class="assin">Nexxa · Auditoria de fretes</div>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-h"><h2>Carregar arquivos do mês</h2><button class="btn sec" id="dlgX" type="button">Fechar</button></div>
+  <div class="dz" id="dz">
+    <p style="margin:0 0 8px;font-weight:600;color:var(--g1)">Arraste aqui os arquivos ou escolha no computador</p>
+    <p class="note" style="margin:0 0 14px">Base de frete (fechamento) · Relatório Protheus (.xls) · Programação · Tabela de frete. O portal reconhece cada arquivo pelo conteúdo. Os que você não enviar continuam com a versão atual — a tabela de frete, por exemplo, pode ficar.</p>
+    <input type="file" id="file" multiple accept=".xlsx,.xls,.xlsm,.xlt,.csv" style="display:none">
+    <button class="btn" id="btnFile" type="button">Escolher arquivos</button>
+  </div>
+  <div class="dlg-b"><ul class="log" id="log"></ul></div>
+</dialog>
+
+<script src="site/config.js"></script>
+<script src="site/web.js"></script>
+<script src="engine.js"></script>
+<script src="brasil.js"></script>
+<script>
+{
+const E = window.FreteEngine;
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 0});
+const fmt2 = new Intl.NumberFormat('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const brl = v => Number.isFinite(v) ? 'R$ ' + fmt2.format(v) : '—';
+const brl0 = v => Number.isFinite(v) ? 'R$ ' + fmtN.format(v) : '—';
+const kg = v => Number.isFinite(v) ? fmtN.format(v) + ' kg' : '—';
+const pct = v => Number.isFinite(v) ? fmtN.format(v * 100) + '%' : '—';
+const rkg = v => Number.isFinite(v) ? 'R$ ' + fmt2.format(v) : '—';
+const dBR = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—';
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const STATUS = {
+  'ok': ['Conforme tabela', 't-ok'], 'ok-alt': ['Conforme (valor alternativo)', 't-ok'], 'acima': ['Acima da tabela', 't-bad'],
+  'abaixo': ['Abaixo da tabela', 't-warn'], 'sem-ref': ['Sem referência', 't-mut'], 'so-adicionais': ['Só adicionais', 't-mut'], 'sem-valor': ['Sem valor pago', 't-mut']
+};
+const BAD = new Set(['Acima da tabela', 'Ocupação acima da capacidade', 'Frete pago sem peso', 'Peso rota ≠ soma das notas']);
+
+let mapMet = 'rkg', mapUF = '', tipoFilter = '';
+let DATA = null, R = null, view = 'resumo', sortState = {}, limit = {}, openRow = null, flagFilter = '', statusFilter = '';
+try { const v = localStorage.getItem('frete-view'); if (v) view = v; } catch (e) {}
+let opts = {tol: 0.01, ocupMin: 0.5, ocupMax: 1.1, cap: {}};
+try { const s = JSON.parse(localStorage.getItem('frete-opts') || 'null'); if (s) opts = Object.assign(opts, s); } catch (e) {}
+const saveOpts = () => { try { localStorage.setItem('frete-opts', JSON.stringify(opts)); } catch (e) {} };
+
+// ---------- carga ----------
+const WEB = window.NX_WEB || null;
+let MES = '';
+const mesDe = d => {
+  const c = {}; ((d && d.base && d.base.trips) || (d && d.prot && d.prot.trips) || []).forEach(t => { const m = String(t.d || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) c[m] = (c[m] || 0) + 1; });
+  return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || '';
+};
+const NOME_MES = m => m ? MESES[+m.slice(5, 7) - 1] + ' de ' + m.slice(0, 4) : '';
+async function bootWeb() {
+  $('#loadmsg').textContent = 'Conferindo o acesso…';
+  const ac = await WEB.iniciar();
+  $('#btnSair').hidden = false; $('#btnSair').onclick = () => WEB.sair();
+  $('#btnUp').hidden = !ac.podeCarregar;
+  let ms = [];
+  try { ms = await WEB.meses(); } catch (e) { $('#loadmsg').textContent = 'Não consegui ler os meses salvos: ' + (e.message || e); return; }
+  const sel = $('#selMes');
+  sel.innerHTML = ms.map(m => `<option value="${esc(m.mes)}">${esc(NOME_MES(m.mes))}</option>`).join('');
+  $('#mesBox').hidden = !ms.length;
+  sel.onchange = () => abrirMes(sel.value);
+  if (!ms.length) {
+    $('#loadmsg').textContent = ac.podeCarregar ? 'Nenhum mês carregado ainda. Use “Carregar arquivos do mês” para enviar a base de frete, o Protheus, a programação e a tabela.' : 'Nenhum mês carregado ainda. Peça a um administrador para carregar os arquivos.';
+    if (ac.podeCarregar) { $('#log').innerHTML = ''; dlg.showModal(); }
+    return;
+  }
+  await abrirMes(ms[0].mes);
+}
+async function abrirMes(m) {
+  $('#loadmsg') && ($('#loadmsg').textContent = 'Carregando ' + NOME_MES(m) + '…');
+  try { const d = await WEB.carregar(m); if (!d) return; DATA = d; MES = m; $('#selMes').value = m; limit = {}; openRow = null; recompute(true); }
+  catch (e) { $('#app').innerHTML = `<div class="loading">Não consegui abrir ${esc(NOME_MES(m))}: ${esc(e.message || e)}</div>`; }
+}
+async function boot() {
+  if (WEB) return bootWeb();
+  let d = null;
+  try { const raw = localStorage.getItem('frete-data'); if (raw) d = JSON.parse(raw); } catch (e) {}
+  if (!d) {
+    try { const r = await fetch('data/novembro.json'); d = await r.json(); }
+    catch (e) { $('#loadmsg').textContent = 'Não foi possível abrir os dados de novembro. Use “Carregar arquivos do mês”.'; return; }
+  }
+  DATA = d; recompute(true);
+}
+function recompute(resetDates) {
+  R = E.audit(DATA, opts);
+  const ds = R.trips.map(t => t.d).filter(Boolean).sort();
+  if (resetDates && ds.length) { $('#fDe').value = ds[0]; $('#fAte').value = ds[ds.length - 1]; }
+  fillSelect('#fReg', R.trips.map(t => t.regiao), 'Todas');
+  fillSelect('#fMod', R.trips.map(t => t.modal), 'Todos');
+  fillSelect('#fTr', R.trips.map(t => t.transp), 'Todas');
+  if (ds.length) {
+    const m = +ds[Math.floor(ds.length / 2)].slice(5, 7) - 1, y = ds[0].slice(0, 4);
+    $('#subtitulo').textContent = 'Custo de frete · ' + MESES[m] + ' de ' + y;
+  }
+  const F = DATA.files || {};
+  const lab = {base: 'Base de frete', prot: 'Protheus', prog: 'Programação', tab: 'Tabela de frete'};
+  $('#fontes').innerHTML = Object.keys(lab).map(k => `<span class="src ${DATA[k] ? '' : 'no'}" title="${esc(F[k] || '')}"><b>${lab[k]}</b> ${F[k] ? esc(F[k].length > 36 ? F[k].slice(0, 34) + '…' : F[k]) : 'não carregado'}</span>`).join('');
+  render();
+}
+function fillSelect(sel, vals, all) {
+  const el = $(sel), cur = el.value;
+  const u = [...new Set(vals.filter(Boolean))].sort();
+  el.innerHTML = `<option value="">${all}</option>` + u.map(v => `<option>${esc(v)}</option>`).join('');
+  if (u.includes(cur)) el.value = cur;
+}
+
+// ---------- filtros ----------
+function filt() {
+  const de = $('#fDe').value, ate = $('#fAte').value, reg = $('#fReg').value, mod = $('#fMod').value, tr = $('#fTr').value;
+  const q = E.norm($('#fQ').value), gen = $('#fGen').checked;
+  return R.trips.filter(t => {
+    if (de && t.d && t.d < de) return false;
+    if (ate && t.d && t.d > ate) return false;
+    if (reg && t.regiao !== reg) return false;
+    if (mod && t.modal !== mod) return false;
+    if (tr && t.transp !== tr) return false;
+    if (!gen && t.generic) return false;
+    if (q) {
+      const hay = (t.rota + ' ' + t.placa + ' ' + t.v + ' ' + t.transp + ' ' + Object.keys(t.cid || {}).join(' ')).toUpperCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
+
+// ---------- desenho ----------
+const inRangeG = g => (!$('#fDe').value || g.d >= $('#fDe').value) && (!$('#fAte').value || g.d <= $('#fAte').value) && ($('#fGen').checked || !g.generic);
+function render() {
+  if (!R) return;
+  const T = filt();
+  const ft = sum(T, t => t.ft), fd = sum(T, t => t.fd), peso = sum(T, t => t.peso);
+  const oc = T.filter(t => t.ocup > 0);
+  const ocup = sum(oc, t => t.peso) / sum(oc, t => t.capacidade);
+  const acima = T.filter(t => t.status === 'acima');
+  const vAcima = sum(acima, t => t.diff);
+  const dups = R.dupPago.filter(inRangeG);
+  const dupDuplo = dups.filter(g => g.tipo === 'frete-duplo');
+  const vDup = sum(dupDuplo, g => g.excesso);
+  const extras = sum(T, t => t.extras), dist = sum(T, t => t.dist), nd = sum(T, t => t.naoDist), ndAd = sum(T.filter(t => !t.generic), t => t.naoDist);
+  const conc = R.pagoSemSistema.length + R.semFechamento.length;
+
+  // menu lateral
+  document.querySelectorAll('.side [data-v]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === view)));
+  $('#b-viag').textContent = acima.length || '';
+  $('#b-dup').textContent = dupDuplo.length || '';
+  $('#b-conc').textContent = conc || '';
+
+  if (view !== 'resumo') {
+    $('#app').innerHTML = `<section class="card"><div id="painel"></div></section>`;
+    PANELS[view](T, dups);
+    return;
+  }
+  EXPORT = null;
+  const baixa = oc.filter(t => t.ocup < opts.ocupMin && t.fd > 0).length, alta = oc.filter(t => t.ocup > opts.ocupMax).length;
+  let h = `<section class="hero" aria-label="Custo de frete do período">
+    <p class="hero-lead">No período filtrado foram pagos <b>${brl0(ft)}</b> em <b>${fmtN.format(T.length)}</b> viagens, para <b>${fmtN.format(peso / 1000)} t</b> transportadas — <b>${rkg(ft / peso)}</b> por kg. Desse total, <b>${pct(dist / ft)}</b> é frete de distribuição (tabela) e <b>${pct(nd / ft)}</b> é não distribuição.</p>
+    <div class="hgrid">
+      <div class="hcard"><svg class="ico" aria-hidden="true"><use href="#i-truck"/></svg><div><h3>Frete total pago</h3><div class="hbig">${brl0(ft)}</div><div class="hsub">${rkg(ft / peso)} por kg · ${fmtN.format(T.length)} viagens</div></div></div>
+      <div class="hcard ok"><svg class="ico" aria-hidden="true"><use href="#i-kg"/></svg><div><h3>Frete distribuição</h3><div class="hbig">${brl0(dist)}</div><div class="hsub">valores de tabela · ${rkg(dist / peso)}/kg · ${pct(dist / ft)} do total</div></div></div>
+      <div class="hcard warn"><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg><div><h3>Frete não distribuição</h3><div class="hbig">${brl0(nd)}</div><div class="hsub">reposições, extras e adicionais · ${pct(nd / ft)} do total</div></div></div>
+      <div class="hcard bad"><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg><div><h3>Pago acima da tabela</h3><div class="hbig">${brl0(vAcima)}</div><div class="hsub">${acima.length} viagens · ${pct(vAcima / fd)} do frete de distribuição</div></div></div>
+      <div class="hcard bad"><svg class="ico" aria-hidden="true"><use href="#i-dup"/></svg><div><h3>Rotas duplicadas</h3><div class="hbig">${dupDuplo.length}</div><div class="hsub">frete pago 2× · ${brl0(vDup)} em risco</div></div></div>
+    </div></section>
+  <section class="sgrid" aria-label="Indicadores">
+    <div class="sc"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 7V4h8v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><h3>Ocupação média</h3></div>
+      <div class="big">${pct(ocup)}</div><i class="meter"><b style="width:${Math.min(100, (ocup || 0) * 100).toFixed(1)}%"></b></i><div class="sub">${baixa} viagens abaixo de ${pct(opts.ocupMin)} · ${alta} acima de ${pct(opts.ocupMax)}</div></div>
+    <div class="sc"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><h3>Conforme a tabela</h3></div>
+      <div class="big">${pct(T.filter(t => t.status === 'ok' || t.status === 'ok-alt').length / T.filter(t => ['ok', 'ok-alt', 'acima', 'abaixo'].includes(t.status)).length)}</div><div class="sub">das viagens com referência na tabela · ${T.filter(t => t.status === 'sem-ref').length} sem referência</div></div>
+    <div class="sc warn"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8h7a3 3 0 010 6H8a3 3 0 000 6h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><h3>Adicionais nas rotas normais</h3></div>
+      <div class="big">${brl0(ndAd)}</div><div class="sub">${pct(ndAd / ft)} do frete · atraso, diária, devolução, escolta, cross… nas rotas normais (KM adicional fica na distribuição)</div></div>
+    <div class="sc bad"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg><h3>Conciliação</h3></div>
+      <div class="big">${fmtN.format(conc)}</div><div class="sub">${R.pagoSemSistema.length} pagas sem viagem no sistema · ${R.semFechamento.length} no Protheus fora do fechamento</div></div>
+  </section>`;
+
+  // matriz região × modal
+  const regs = [...new Set(T.map(t => t.regiao || '—'))].sort();
+  const mods = Object.keys(E.CAP_PADRAO).filter(m => T.some(t => t.modal === m));
+  const cell = {}; let mx = 0, mn = Infinity;
+  for (const t of T) { if (!(t.peso > 0)) continue; const k = (t.regiao || '—') + '|' + t.modal; const c = cell[k] = cell[k] || {ft: 0, p: 0, n: 0}; c.ft += t.ft; c.p += t.peso; c.n++; }
+  for (const k in cell) { const v = cell[k].ft / cell[k].p; if (cell[k].n >= 2) { mx = Math.max(mx, v); mn = Math.min(mn, v); } }
+  const shade = v => { const a = mx > mn ? Math.min(1, Math.max(0, (v - mn) / (mx - mn))) : 0; return `background:color-mix(in srgb,#0B3B22 ${Math.round(8 + a * 84)}%,#EAF5EE);color:${a > .45 ? '#fff' : '#16241B'}`; };
+  h += `<div class="grid2"><section class="card" id="matriz"><h2>Custo por kg — região × modal</h2>
+    <div class="scroll" style="max-height:none;border:0"><table class="heat"><thead><tr><th>Região</th>${mods.map(m => `<th>${esc(m)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+  for (const r of regs) {
+    const rt = T.filter(t => (t.regiao || '—') === r && t.peso > 0);
+    h += `<tr><th>${esc(r)}</th>` + mods.map(m => { const c = cell[r + '|' + m]; if (!c) return '<td style="color:var(--mut);font-weight:400">·</td>'; const v = c.ft / c.p; return `<td class="hc" style="${shade(v)}" data-reg="${esc(r)}" data-mod="${esc(m)}" title="${esc(r + ' · ' + m + ': ' + c.n + ' viagens, ' + fmtN.format(c.p) + ' kg, ' + brl0(c.ft))}">${fmt2.format(v)}<small>${c.n} viag.</small></td>`; }).join('')
+      + `<td><b>${rkg(sum(rt, t => t.ft) / sum(rt, t => t.peso))}</b></td></tr>`;
+  }
+  h += `</tbody></table></div><p class="note">R$ por kg = frete total pago ÷ peso das notas. Quanto mais escuro, mais caro. Clique numa célula para abrir as rotas dela.</p></section>`;
+
+  const byRota = {};
+  for (const t of acima) { const k = t.rota; byRota[k] = byRota[k] || {rota: k, v: 0, n: 0, tr: t.transp}; byRota[k].v += t.diff; byRota[k].n++; }
+  const top = Object.values(byRota).sort((a, b) => b.v - a.v).slice(0, 8);
+  const tmax = top.length ? top[0].v : 1;
+  h += `<section class="card" id="excedentes"><h2>Onde se paga acima da tabela</h2><div class="mini">` +
+    (top.length ? top.map(x => `<div><div class="mlab"><b>${esc(x.rota)}</b> · ${x.n} viag. · ${esc(x.tr.split(' ').slice(0, 2).join(' '))}</div>
+      <div class="mrow"><div class="tr"><i style="width:${(x.v / tmax * 100).toFixed(1)}%"></i></div><b>${brl0(x.v)}</b></div></div>`).join('') : '<p class="note">Nenhuma viagem acima da tabela no filtro atual.</p>') +
+    `</div><p class="note">Diferença entre o frete de distribuição pago e o valor aceito mais próximo (tabela da rota, valores das observações, aba Variáveis ou franquia 200 km). Adicionais ficam fora.</p></section></div>`;
+  const cat = {}; T.forEach(t => { for (const [k, v] of Object.entries(t.ndCat || {})) cat[k] = (cat[k] || 0) + v; });
+  const cats = Object.entries(cat).filter(x => x[1] > 0.5).sort((a, b) => b[1] - a[1]), cmax = cats.length ? cats[0][1] : 1;
+  const regs2 = {}; T.forEach(t => { const r = t.regiao || '—'; const o = regs2[r] = regs2[r] || {d: 0, n: 0}; o.d += t.dist; o.n += t.naoDist; });
+  h += `<div class="grid2"><section class="card" id="nao-dist"><h2>Frete não distribuição — o que é</h2>
+    <div class="split" title="Distribuição ${esc(pct(dist / ft))} · não distribuição ${esc(pct(nd / ft))}"><b style="width:${(dist / ft * 100).toFixed(1)}%;background:#2E8B4A"></b><b style="width:${(nd / ft * 100).toFixed(1)}%;background:#D08A06"></b></div>
+    <div class="sub" style="margin-bottom:10px"><span style="color:#2E8B4A">■</span> Distribuição ${brl0(dist)} &nbsp; <span style="color:#D08A06">■</span> Não distribuição ${brl0(nd)}</div>
+    <div class="mini cat">` + cats.map(([k, v]) => `<div><div class="mlab"><b>${esc(k)}</b> · ${pct(v / nd)}</div><div class="mrow"><div class="tr"><i style="width:${(v / cmax * 100).toFixed(1)}%"></i></div><b>${brl0(v)}</b></div></div>`).join('') +
+    `</div><p class="note">Distribuição = frete da rota pela tabela + KM adicional. Não distribuição = valores pagos sem viagem/nota atrelada, rotas de reposição, extra, reentrega, coleta e backup (valor inteiro) e os adicionais das rotas normais (atraso, diária, devolução, escolta, cross, ajudante, carro de apoio, outros).</p></section>
+    <section class="card" id="nd-regiao"><h2>Distribuição × não distribuição por região</h2><div class="mini">` +
+    Object.entries(regs2).sort((a, b) => (b[1].d + b[1].n) - (a[1].d + a[1].n)).map(([r, o]) => { const tt = o.d + o.n; return `<div><div class="mlab"><b>${esc(r)}</b> · ${brl0(tt)} · ${pct(o.n / tt)} não dist.</div><div class="split" style="height:10px;margin:3px 0 0"><b style="width:${(o.d / tt * 100).toFixed(1)}%;background:#2E8B4A"></b><b style="width:${(o.n / tt * 100).toFixed(1)}%;background:#D08A06"></b></div></div>`; }).join('') +
+    `</div></section></div>`;
+  $('#app').innerHTML = h;
+  $('#app').querySelectorAll('.heat td.hc').forEach(td => td.onclick = () => { $('#fReg').value = td.dataset.reg === '—' ? '' : td.dataset.reg; $('#fMod').value = td.dataset.mod; go('rotas'); });
+}
+function go(v) { view = v; openRow = null; try { localStorage.setItem('frete-view', v); } catch (e) {} render(); window.scrollTo({top: 0}); }
+document.querySelectorAll('.side [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+$('#tg').onclick = () => { const off = $('#nx').classList.toggle('off'); $('#tg').setAttribute('aria-expanded', String(!off)); $('#tg .lab').textContent = off ? 'Mostrar menu' : 'Recolher menu'; };
+
+// tabela genérica ordenável
+function table(id, cols, rows, opt) {
+  opt = opt || {};
+  const st = sortState[id] || opt.sort || null;
+  if (st) { const c = cols.find(c => c.k === st.k); if (c) rows = rows.slice().sort((a, b) => { const x = c.v(a), y = c.v(b); const r = (typeof x === 'number' || typeof y === 'number') ? ((Number.isFinite(x) ? x : -Infinity) - (Number.isFinite(y) ? y : -Infinity)) : String(x).localeCompare(String(y)); return st.d * r; }); }
+  const lim = limit[id] || 300;
+  let h = `<div class="scroll"><table class="${opt.stack ? 'stack' : ''}" id="${id}"><thead><tr>` + cols.map(c => `<th class="s ${c.n ? 'nn' : ''}" data-k="${c.k}">${c.l}${st && st.k === c.k ? (st.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + `</tr></thead><tbody>`;
+  if (!rows.length) h += `<tr><td colspan="${cols.length}" class="empty">Nada encontrado com esses filtros.</td></tr>`;
+  rows.slice(0, lim).forEach((r, i) => {
+    const key = opt.key ? opt.key(r) : i;
+    h += `<tr class="${opt.detail ? 'click' : ''}" data-key="${esc(key)}">` + cols.map(c => `<td class="${c.n ? 'nn' : ''}">${c.h ? c.h(r) : esc(c.f ? c.f(c.v(r)) : c.v(r))}</td>`).join('') + `</tr>`;
+    if (opt.detail && openRow === id + ':' + key) h += `<tr class="det"><td colspan="${cols.length}">${opt.detail(r)}</td></tr>`;
+  });
+  h += `</tbody></table></div>`;
+  if (rows.length > lim) h += `<button class="btn more" data-more="${id}" type="button">Mostrar mais (${fmtN.format(rows.length - lim)} restantes)</button>`;
+  EXPORT = {cols, rows, name: id};
+  return h;
+}
+function wireTable(id, cols, opt) {
+  const el = document.getElementById(id); if (!el) return;
+  el.querySelectorAll('th.s').forEach(th => th.onclick = () => { const k = th.dataset.k; const st = sortState[id] || opt && opt.sort; sortState[id] = {k, d: st && st.k === k ? -st.d : (cols.find(c => c.k === k).n ? -1 : 1)}; render(); });
+  if (opt && opt.onRow) el.querySelectorAll('tbody tr.click').forEach(tr => tr.onclick = () => opt.onRow(tr.dataset.key));
+  const mb = document.querySelector(`[data-more="${id}"]`); if (mb) mb.onclick = () => { limit[id] = (limit[id] || 300) + 500; render(); };
+}
+let EXPORT = null;
+const flagTags = t => t.flags.map(f => `<span class="tag ${BAD.has(f) ? 't-bad' : 't-warn'}">${esc(f)}</span>`).join('');
+const stTag = s => `<span class="tag ${STATUS[s][1]}">${STATUS[s][0]}</span>`;
+
+const PANELS = {
+  rotas(T) {
+    const g = {};
+    for (const t of T) {
+      const r = g[t.rota] = g[t.rota] || {rota: t.rota, reg: t.regiao, mods: new Set(), trs: new Set(), n: 0, peso: 0, ft: 0, fd: 0, dist: 0, nd: 0, cap: 0, pc: 0, ref: t.ref, src: t.refSrc, ac: 0, exc: 0, cid: new Set()};
+      r.n++; r.peso += t.peso; r.ft += t.ft; r.fd += t.fd; r.dist += t.dist; r.nd += t.naoDist; r.mods.add(t.modal); r.trs.add(t.transp);
+      if (t.capacidade && t.peso > 0) { r.cap += t.capacidade; r.pc += t.peso; }
+      if (t.status === 'acima') { r.ac++; r.exc += t.diff; }
+      Object.keys(t.cid || {}).forEach(c => r.cid.add(c.split('/')[0]));
+    }
+    const rows = Object.values(g).map(r => Object.assign(r, {rkg: r.peso > 0 ? r.ft / r.peso : NaN, oc: r.cap ? r.pc / r.cap : NaN, mod: [...r.mods].join(', '), tr: [...r.trs].map(x => x.split(' ').slice(0, 2).join(' ')).join(', '), cids: [...r.cid].filter(Boolean).slice(0, 4).join(', ') + (r.cid.size > 4 ? ' +' + (r.cid.size - 4) : '')}));
+    const cols = [
+      {k: 'rota', l: 'Rota', v: r => r.rota, h: r => `<b>${esc(r.rota)}</b>`},
+      {k: 'reg', l: 'Região', v: r => r.reg},
+      {k: 'mod', l: 'Modal', v: r => r.mod},
+      {k: 'tr', l: 'Transportadora', v: r => r.tr},
+      {k: 'cids', l: 'Cidades', v: r => r.cids},
+      {k: 'n', l: 'Viagens', n: 1, v: r => r.n, f: v => fmtN.format(v)},
+      {k: 'peso', l: 'Peso (kg)', n: 1, v: r => r.peso, f: v => fmtN.format(v)},
+      {k: 'dist', l: 'Distribuição', n: 1, v: r => r.dist, f: brl},
+      {k: 'nd', l: 'Não distrib.', n: 1, v: r => r.nd, h: r => r.nd > 0.5 ? `<span class="tag t-warn">${esc(brl(r.nd))}</span>` : '—'},
+      {k: 'ft', l: 'Frete total', n: 1, v: r => r.ft, f: brl},
+      {k: 'rkg', l: 'R$/kg', n: 1, v: r => r.rkg, f: rkg},
+      {k: 'oc', l: 'Ocupação', n: 1, v: r => r.oc, h: r => ocTag(r.oc)},
+      {k: 'ref', l: 'Ref. tabela', n: 1, v: r => r.ref, h: r => Number.isFinite(r.ref) ? `${brl(r.ref)}<br><span class="t-mut" style="font-size:12px">${esc(r.src)}</span>` : `<span class="t-mut">${esc(r.src)}</span>`},
+      {k: 'exc', l: 'Pago acima', n: 1, v: r => r.exc, h: r => r.exc > 0 ? `<span class="tag t-bad">${brl(r.exc)} · ${r.ac}×</span>` : '—'}
+    ];
+    const sort = {k: 'ft', d: -1};
+    $('#painel').innerHTML = `<div class="bar"><h2 style="margin:0" id="rotas-h">Custo por rota</h2><span class="note" style="margin:0">Clique numa rota para ver as viagens dela.</span></div>` + table('tRotas', cols, rows, {sort, detail: null, key: r => r.rota, stack: true});
+    document.querySelectorAll('#tRotas tbody tr').forEach(tr => { tr.classList.add('click'); tr.onclick = () => { $('#fQ').value = tr.dataset.key; go('viagens'); }; });
+    wireTable('tRotas', cols, {sort});
+  },
+  viagens(T) {
+    const flags = {}; T.forEach(t => t.flags.forEach(f => flags[f] = (flags[f] || 0) + 1));
+    const sts = {}; T.forEach(t => sts[t.status] = (sts[t.status] || 0) + 1);
+    let rows = T;
+    if (flagFilter) rows = rows.filter(t => t.flags.includes(flagFilter));
+    if (statusFilter) rows = rows.filter(t => t.status === statusFilter);
+    if (tipoFilter === 'dist') rows = rows.filter(t => t.dist > 0);
+    if (tipoFilter === 'nd') rows = rows.filter(t => t.naoDist > 0.5);
+    const cols = [
+      {k: 'v', l: 'Viagem', v: t => t.v, h: t => `<b>${esc(t.v)}</b>`},
+      {k: 'd', l: 'Data', v: t => t.d, f: dBR},
+      {k: 'rota', l: 'Rota', v: t => t.rota},
+      {k: 'modal', l: 'Modal', v: t => t.modal, h: t => esc(t.modal) + (t.tipo && t.tipo !== t.modal ? ` <span class="t-mut" style="font-size:12px">${esc(t.tipo)}</span>` : '')},
+      {k: 'transp', l: 'Transportadora', v: t => t.transp, h: t => esc(t.transp.split(' ').slice(0, 3).join(' '))},
+      {k: 'peso', l: 'Peso (kg)', n: 1, v: t => t.peso, f: v => fmtN.format(v)},
+      {k: 'oc', l: 'Ocupação', n: 1, v: t => t.ocup, h: t => ocTag(t.ocup)},
+      {k: 'fd', l: 'Frete dist.', n: 1, v: t => t.fd, f: brl},
+      {k: 'ref', l: 'Ref. tabela', n: 1, v: t => t.refUsada, f: brl},
+      {k: 'ex', l: 'Adicionais', n: 1, v: t => t.extras, f: v => v ? brl(v) : '—'},
+      {k: 'ft', l: 'Frete total', n: 1, v: t => t.ft, f: brl},
+      {k: 'nd', l: 'Não distrib.', n: 1, v: t => t.naoDist, h: t => t.naoDist > 0.5 ? `<span class="tag t-warn" title="${esc(Object.keys(t.ndCat || {}).join(', '))}">${esc(brl(t.naoDist))}</span>` : '—'},
+      {k: 'rkg', l: 'R$/kg', n: 1, v: t => t.rkg, f: rkg},
+      {k: 'st', l: 'Tabela', v: t => t.status, h: t => stTag(t.status) + (t.diff ? `<br><b class="${t.diff > 0 ? 't-bad' : ''}" style="background:none">${t.diff > 0 ? '+' : ''}${brl(t.diff)}</b>` : '')},
+      {k: 'fl', l: 'Alertas', v: t => t.flags.length, h: flagTags}
+    ];
+    const sort = {k: 'd', d: 1};
+    const detail = t => {
+      const ex = Object.entries(t.ex || {}).filter(([k]) => R.extraLabel[k]).map(([k, v]) => `${R.extraLabel[k]}: ${brl(v)}`).join(' · ') || 'nenhum';
+      const cids = Object.entries(t.cid || {}).sort((a, b) => b[1] - a[1]).map(([c, p]) => `${c} (${fmtN.format(p)} kg)`).join(' · ');
+      const pg = t.prog ? `${t.prog.rota} · ${t.prog.modal} · ${t.prog.transp} · ${t.prog.placa}` : 'não encontrada';
+      return `<dl><div><dt>Placa</dt><dd>${esc(t.placa || '—')}</dd></div><div><dt>Documentos / peso Protheus</dt><dd>${t.docs} notas · ${Number.isFinite(t.pesoProt) ? kg(t.pesoProt) : 'sem CT-e'}</dd></div>
+        <div><dt>Capacidade do modal</dt><dd>${kg(t.capacidade)}</dd></div><div><dt>Referência</dt><dd>${esc(t.refSrc)}${Number.isFinite(t.ref) ? ': ' + brl(t.ref) : ''}${t.refObs ? ' — ' + esc(t.refObs) : ''}</dd></div>
+        <div><dt>Distribuição (tabela)</dt><dd>${brl(t.dist)}</dd></div><div><dt>Não distribuição</dt><dd>${t.naoDist > 0.5 ? esc(Object.entries(t.ndCat || {}).map(([k, v]) => k + ': ' + brl(v)).join(' · ')) : '—'}</dd></div>
+        <div><dt>Adicionais</dt><dd>${esc(ex)}</dd></div><div><dt>Programação</dt><dd>${esc(pg)}</dd></div>
+        <div style="grid-column:1/-1"><dt>Cidades</dt><dd>${esc(cids || '—')}</dd></div>${t.obs ? `<div style="grid-column:1/-1"><dt>Observação do fechamento</dt><dd>${esc(t.obs)}</dd></div>` : ''}</dl>`;
+    };
+    const fsel = `<label class="f">Alerta<select id="selFlag"><option value="">Todos</option>${Object.entries(flags).sort((a, b) => b[1] - a[1]).map(([f, n]) => `<option value="${esc(f)}" ${f === flagFilter ? 'selected' : ''}>${esc(f)} (${n})</option>`).join('')}</select></label>`;
+    const ssel = `<label class="f">Situação na tabela<select id="selSt"><option value="">Todas</option>${Object.keys(STATUS).filter(s => sts[s]).map(s => `<option value="${s}" ${s === statusFilter ? 'selected' : ''}>${STATUS[s][0]} (${sts[s]})</option>`).join('')}</select></label>`;
+    const tsel = `<label class="f">Tipo de frete<select id="selTipo"><option value="">Todos</option><option value="dist" ${tipoFilter === 'dist' ? 'selected' : ''}>Com frete de distribuição</option><option value="nd" ${tipoFilter === 'nd' ? 'selected' : ''}>Com não distribuição</option></select></label>`;
+    $('#painel').innerHTML = `<div class="bar"><h2 style="margin:0" id="viagens-h">Viagens pagas</h2><div style="display:flex;gap:10px;flex-wrap:wrap">${tsel}${ssel}${fsel}</div></div>` +
+      table('tViag', cols, rows, {sort, key: t => t.v, detail, stack: true}) + `<p class="note">Clique numa viagem para ver cidades, adicionais, placa e dados da programação.</p>`;
+    $('#selFlag').onchange = e => { flagFilter = e.target.value; render(); };
+    $('#selSt').onchange = e => { statusFilter = e.target.value; render(); };
+    $('#selTipo').onchange = e => { tipoFilter = e.target.value; render(); };
+    wireTable('tViag', cols, {sort, onRow: k => { openRow = openRow === 'tViag:' + k ? null : 'tViag:' + k; render(); }});
+  },
+  dup(T, dups) {
+    const q = E.norm($('#fQ').value), tr = $('#fTr').value;
+    const match = g => (!q || g.rota.includes(q)) && (!tr || g.itens.some(i => i.transp === tr));
+    const A = dups.filter(match);
+    const inRange = g => (!$('#fDe').value || g.d >= $('#fDe').value) && (!$('#fAte').value || g.d <= $('#fAte').value) && ($('#fGen').checked || !g.generic);
+    const B = R.dupProg.filter(inRange).filter(g => (!q || g.rota.includes(q)));
+    const it = (i, pago) => `<div style="white-space:nowrap">${esc(i.v)} · ${esc(i.placa || 's/ placa')} · ${esc((i.transp || '').split(' ').slice(0, 2).join(' '))}${pago}</div>`;
+    const cols = [
+      {k: 'd', l: 'Data', v: g => g.d, f: dBR},
+      {k: 'rota', l: 'Rota', v: g => g.rota, h: g => `<b>${esc(g.rota)}</b>`},
+      {k: 'tipo', l: 'Tipo', v: g => g.tipo, h: g => g.tipo === 'frete-duplo' ? '<span class="tag t-bad">Frete pago 2× ou mais</span>' : '<span class="tag t-warn">Viagem complementar</span>'},
+      {k: 'pl', l: 'Placas', n: 1, v: g => g.placas, h: g => g.placas === 1 ? '<span class="tag t-bad">mesma placa</span>' : g.placas},
+      {k: 'it', l: 'Viagens', v: g => g.n, h: g => g.itens.map(i => it(i, ` · ${brl(i.fd)} + ${brl(i.extras)}`)).join('')},
+      {k: 'valor', l: 'Total pago', n: 1, v: g => g.valor, f: brl},
+      {k: 'exc', l: 'Em risco', n: 1, v: g => g.excesso, h: g => g.excesso ? `<b class="t-bad" style="background:none">${brl(g.excesso)}</b>` : '—'}
+    ];
+    const cols2 = [
+      {k: 'd', l: 'Data', v: g => g.d, f: dBR},
+      {k: 'rota', l: 'Rota', v: g => g.rota, h: g => `<b>${esc(g.rota)}</b>`},
+      {k: 'n', l: 'Viagens TMS', n: 1, v: g => g.n},
+      {k: 'pl', l: 'Placas', n: 1, v: g => g.placas},
+      {k: 'pg', l: 'Pagas no fechamento', n: 1, v: g => g.pagas, h: g => g.pagas > 1 ? `<span class="tag t-bad">${g.pagas}</span>` : g.pagas},
+      {k: 'it', l: 'Detalhe', v: g => g.n, h: g => g.itens.map(i => it(i, ` · ${esc(i.modal)} · ${i.pago == null ? 'sem fechamento' : brl(i.pago)}`)).join('')}
+    ];
+    const sort = {k: 'exc', d: -1};
+    $('#painel').innerHTML = `<h2 id="dup-pago">Mesmo código de rota, mesma data — no fechamento</h2>
+      <p class="note" style="margin-top:0">“Frete pago 2× ou mais” = duas ou mais viagens com frete de distribuição na mesma rota e data. “Em risco” soma o frete das viagens além da mais cara.</p>` +
+      table('tDup', cols, A, {sort, stack: true}) +
+      `<h2 style="margin-top:28px" id="dup-prog">Mesmo código de rota, mesma data — na programação</h2><p class="note" style="margin-top:0">Rotas TF (transferência) costumam aparecer várias vezes por dia; confira se cada viagem foi paga só uma vez.</p>` +
+      table('tDupP', cols2, B, {sort: {k: 'd', d: 1}, stack: true});
+    wireTable('tDup', cols, {sort}); wireTable('tDupP', cols2, {sort: {k: 'd', d: 1}});
+    EXPORT = {cols, rows: A, name: 'duplicidades'};
+  },
+  cidades(T) {
+    const g = {};
+    for (const t of T) {
+      const tot = Object.values(t.cid || {}).reduce((a, b) => a + b, 0); if (!(tot > 0)) continue;
+      for (const [c, p] of Object.entries(t.cid)) {
+        if (!(p > 0)) continue;
+        const [cid, uf] = c.split('/');
+        const r = g[c] = g[c] || {cid: cid || '—', uf: uf || '', peso: 0, ft: 0, viag: new Set(), rotas: new Set(), mods: {}};
+        r.peso += p; r.ft += t.ft * p / tot; r.nd = (r.nd || 0) + t.naoDist * p / tot; r.viag.add(t.v); r.rotas.add(t.rota); r.mods[t.modal] = (r.mods[t.modal] || 0) + p;
+      }
+    }
+    const rows = Object.values(g).map(r => Object.assign(r, {n: r.viag.size, rkg: r.ft / r.peso, nr: r.rotas.size, mod: Object.entries(r.mods).sort((a, b) => b[1] - a[1]).map(x => x[0]).join(', ')}));
+    const cols = [
+      {k: 'cid', l: 'Cidade', v: r => r.cid, h: r => `<b>${esc(r.cid)}</b>`},
+      {k: 'uf', l: 'UF', v: r => r.uf},
+      {k: 'mod', l: 'Modais', v: r => r.mod},
+      {k: 'nr', l: 'Rotas', n: 1, v: r => r.nr},
+      {k: 'n', l: 'Viagens', n: 1, v: r => r.n},
+      {k: 'peso', l: 'Peso (kg)', n: 1, v: r => r.peso, f: v => fmtN.format(v)},
+      {k: 'nd', l: 'Não distrib.', n: 1, v: r => r.nd, f: brl},
+      {k: 'ft', l: 'Frete rateado', n: 1, v: r => r.ft, f: brl},
+      {k: 'rkg', l: 'R$/kg', n: 1, v: r => r.rkg, f: rkg}
+    ];
+    const sort = {k: 'ft', d: -1};
+    $('#painel').innerHTML = `<div class="bar"><h2 style="margin:0" id="cidades-h">Custo por cidade</h2></div><p class="note" style="margin-top:0">O frete de cada viagem é rateado entre as cidades atendidas pelo peso das notas de cada uma.</p>` + table('tCid', cols, rows, {sort, stack: true});
+    wireTable('tCid', cols, {sort});
+  },
+  conc() {
+    const q = E.norm($('#fQ').value);
+    const f = a => a.filter(x => !q || (x.rota + ' ' + x.v).includes(q));
+    const c1 = [{k: 'v', l: 'Viagem', v: x => x.v}, {k: 'd', l: 'Data', v: x => x.d, f: dBR}, {k: 'rota', l: 'Rota', v: x => x.rota}, {k: 'transp', l: 'Transportadora', v: x => x.transp}, {k: 'peso', l: 'Peso (kg)', n: 1, v: x => x.peso, f: v => fmtN.format(v)}, {k: 'docs', l: 'Notas', n: 1, v: x => x.docs}, {k: 'prog', l: 'Na programação', v: x => x.prog ? 'sim' : 'não'}];
+    const c2 = [{k: 'v', l: 'Viagem', v: x => x.v}, {k: 'd', l: 'Data', v: x => x.d, f: dBR}, {k: 'rota', l: 'Rota', v: x => x.rota}, {k: 'tipo', l: 'Veículo', v: x => x.tipo}, {k: 'transp', l: 'Transportadora', v: x => x.transp}, {k: 'ft', l: 'Frete total', n: 1, v: x => x.ft, f: brl}];
+    const c3 = [{k: 'v', l: 'Viagem TMS', v: x => x.v}, {k: 'd', l: 'Data', v: x => x.d, f: dBR}, {k: 'rota', l: 'Rota', v: x => x.rota}, {k: 'modal', l: 'Modal', v: x => x.modal}, {k: 'transp', l: 'Transportadora', v: x => x.transp}, {k: 'vol', l: 'Volume (kg)', n: 1, v: x => x.vol, f: v => fmtN.format(v)}];
+    const A = f(R.pagoSemSistema), B = f(R.semFechamento), C = f(R.progSemFech);
+    $('#painel').innerHTML = `<h2 id="pago-sem">Pagas sem viagem no Protheus nem na programação</h2><p class="note" style="margin-top:0">Lançamentos manuais (coletas, backups, diárias) ou viagens a confirmar antes de pagar.</p>${table('tC1', c2, A, {sort: {k: 'ft', d: -1}, stack: true})}
+      <h2 style="margin-top:28px" id="sem-fech">No Protheus, mas fora do fechamento</h2><p class="note" style="margin-top:0">Viagens com CT-e emitido que não aparecem na base de pagamento — podem estar faltando ou vir em outra fatura.</p>${table('tC2', c1, B, {sort: {k: 'd', d: 1}, stack: true})}
+      <h2 style="margin-top:28px" id="prog-sem">Programadas, sem Protheus e sem fechamento</h2>${table('tC3', c3, C, {sort: {k: 'd', d: 1}, stack: true})}`;
+    wireTable('tC1', c2, {sort: {k: 'ft', d: -1}}); wireTable('tC2', c1, {sort: {k: 'd', d: 1}}); wireTable('tC3', c3, {sort: {k: 'd', d: 1}});
+    EXPORT = {cols: c2, rows: A, name: 'pagas-sem-sistema'};
+  },
+  mapa(T) {
+    // agrega por UF: o frete de cada viagem é rateado pelos estados atendidos, pelo peso das notas
+    const U = {}; const BR = {ft: 0, dist: 0, nd: 0, peso: 0, n: T.length, semV: 0, semVn: 0, ndCat: {}};
+    for (const t of T) {
+      BR.ft += t.ft; BR.dist += t.dist; BR.nd += t.naoDist; BR.peso += t.peso;
+      for (const [ck, cv] of Object.entries(t.ndCat || {})) BR.ndCat[ck] = (BR.ndCat[ck] || 0) + cv;
+      if (t.semViagem) { BR.semV += t.ft; BR.semVn++; continue; }
+      const tot = Object.values(t.cid || {}).reduce((a, b) => a + (b > 0 ? b : 0), 0);
+      if (!(tot > 0)) continue;
+      for (const [k, p] of Object.entries(t.cid)) {
+        if (!(p > 0)) continue;
+        const [cid, uf0] = k.split('/'); const uf = uf0 || '—', sh = p / tot;
+        const u = U[uf] = U[uf] || {uf, peso: 0, ft: 0, dist: 0, nd: 0, viag: new Set(), rotas: {}, cids: {}, ndCat: {}};
+        u.peso += p; u.ft += t.ft * sh; u.dist += t.dist * sh; u.nd += t.naoDist * sh; u.viag.add(t.v);
+        u.rotas[t.rota] = (u.rotas[t.rota] || 0) + t.ft * sh;
+        const c = u.cids[cid] = u.cids[cid] || {p: 0, ft: 0}; c.p += p; c.ft += t.ft * sh;
+        for (const [ck, cv] of Object.entries(t.ndCat || {})) u.ndCat[ck] = (u.ndCat[ck] || 0) + cv * sh;
+      }
+    }
+    const rows = Object.values(U).map(u => Object.assign(u, {n: u.viag.size, rkg: u.ft >= 1 ? u.ft / u.peso : NaN, rkgd: u.dist >= 1 ? u.dist / u.peso : NaN, ndp: u.ft >= 1 ? u.nd / u.ft : NaN}));
+    if (mapMet !== 'rkgd') mapMet = 'rkg';
+    const val = u => u ? u[mapMet] : NaN;
+    // escala verde → amarelo → vermelho pelo custo por kg (5º ao 95º percentil, para um estado fora da curva não apagar os demais)
+    const vs = rows.map(val).filter(Number.isFinite).sort((a, b) => a - b);
+    const q = f => vs.length ? vs[Math.min(vs.length - 1, Math.max(0, Math.round(f * (vs.length - 1))))] : 0;
+    const lo = q(.05), hi = q(.95), mid = (lo + hi) / 2;
+    const cor = v => {
+      if (!Number.isFinite(v)) return '#E4E7EC';
+      const a = hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : .5;
+      const c = a <= .5 ? `color-mix(in srgb,#F4C152 ${Math.round(a * 200)}%,#2E9E57)` : `color-mix(in srgb,#C8382D ${Math.round((a - .5) * 200)}%,#F4C152)`;
+      return `color-mix(in srgb,${c} 62%,#E9EDEA)`;   // tons mais suaves, mesma escala
+    };
+    const K = Math.cos(15 * Math.PI / 180), shapes = [];
+    let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
+    for (const part of (window.NX_BR || '').split(';')) {
+      const [uf, s] = part.split(':'); if (!s) continue;
+      let x = 0, y = 0; const pts = [];
+      s.split(',').forEach((p, i) => { const [a, b] = p.trim().split(/\s+/).map(Number); if (i) { x += a; y += b; } else { x = a; y = b; } const px = x / 20 * K, py = -y / 20; pts.push([px, py]); mnx = Math.min(mnx, px); mxx = Math.max(mxx, px); mny = Math.min(mny, py); mxy = Math.max(mxy, py); });
+      let A = 0, cx = 0, cy = 0;
+      for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length], f = x1 * y2 - x2 * y1; A += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f; }
+      A /= 2; shapes.push({uf, pts, cx: cx / (6 * A), cy: cy / (6 * A)});
+    }
+    const pad = .6, vb = [mnx - pad, mny - pad, mxx - mnx + 2 * pad, mxy - mny + 2 * pad];
+    const small = ['DF', 'SE', 'AL', 'RN', 'PB', 'PE', 'ES', 'RJ'];
+    const svg = `<svg viewBox="${vb.map(v => v.toFixed(2)).join(' ')}" role="img" aria-label="Mapa do Brasil: custo por kg por estado" style="width:100%;height:auto;max-height:640px;display:block">
+      ${shapes.map(s => { const u = U[s.uf], v = val(u), on = s.uf === mapUF;
+        return `<g class="ufg" data-uf="${s.uf}" tabindex="0" role="button" aria-label="${s.uf}${Number.isFinite(v) ? ': ' + esc(rkg(v)) + ' por kg' : ': sem custo no filtro'}"><path d="M${s.pts.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L')}Z" fill="${cor(v)}" stroke="${on ? '#0B3B22' : '#fff'}" stroke-width="${on ? .32 : .1}" stroke-linejoin="round"/>
+        <text class="ml" x="${s.cx.toFixed(2)}" y="${(s.cy - (Number.isFinite(v) && !small.includes(s.uf) ? .25 : 0)).toFixed(2)}" text-anchor="middle" font-size="${small.includes(s.uf) ? .55 : .8}" font-weight="700">${s.uf}</text>
+        ${Number.isFinite(v) && !small.includes(s.uf) ? `<text class="ml" x="${s.cx.toFixed(2)}" y="${(s.cy + .55).toFixed(2)}" text-anchor="middle" font-size=".55">${esc(fmt2.format(v))}</text>` : ''}</g>`; }).join('')}
+    </svg>`;
+    const leg = `<div class="mleg"><span>${esc(rkg(lo))}/kg</span><i></i><span>${esc(rkg(hi))}/kg</span></div><p class="note" style="margin:4px 0 0">Verde = menor custo por kg · vermelho = maior. Cinza = sem custo no filtro.</p>`;
+    const NOME = {AC: 'Acre', AL: 'Alagoas', AM: 'Amazonas', AP: 'Amapá', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MG: 'Minas Gerais', MS: 'Mato Grosso do Sul', MT: 'Mato Grosso', PA: 'Pará', PB: 'Paraíba', PE: 'Pernambuco', PI: 'Piauí', PR: 'Paraná', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RO: 'Rondônia', RR: 'Roraima', RS: 'Rio Grande do Sul', SC: 'Santa Catarina', SE: 'Sergipe', SP: 'São Paulo', TO: 'Tocantins'};
+    const catList = (m, tot) => Object.entries(m).filter(x => x[1] > 0.5).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="mrow"><div class="mlab">${esc(k)}${tot ? ' · ' + pct(v / tot) : ''}</div><b>${brl0(v)}</b></div>`).join('');
+    const detUF = u => {
+      const cids = Object.entries(u.cids).sort((a, b) => b[1].ft - a[1].ft).slice(0, 6);
+      const rts = Object.entries(u.rotas).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      return `<div class="ufdet"><div class="kv"><span>Distribuição (tabela)</span><b>${brl0(u.dist)} · ${rkg(u.rkgd)}/kg</b><span>Não distribuição</span><b class="ndv">${brl0(u.nd)} · ${pct(u.ndp)}</b><span>Peso</span><b>${kg(u.peso)}</b><span>Viagens</span><b>${fmtN.format(u.n)}</b></div>
+        ${Object.keys(u.ndCat).length ? `<h3 class="mh3">Não distribuição por tipo</h3>${catList(u.ndCat, u.nd)}` : ''}
+        <h3 class="mh3">Cidades com mais custo</h3>${cids.map(([c, x]) => `<div class="mrow"><div class="mlab">${esc(c)} · ${rkg(x.ft / x.p)}/kg</div><b>${brl0(x.ft)}</b></div>`).join('')}
+        <h3 class="mh3">Rotas que mais pesam</h3>${rts.map(([r, v]) => `<div class="mrow"><div class="mlab">${esc(r)}</div><b>${brl0(v)}</b></div>`).join('')}
+        <button class="btn sec mapVer" data-uf="${esc(u.uf)}" type="button" style="margin-top:10px">Ver viagens de ${esc(u.uf)}</button></div>`;
+    };
+    const lista = rows.slice().sort((a, b) => b.ft - a.ft);
+    const side = `<div class="brcard"><div class="brh"><span>Brasil · conta geral</span><b>${brl0(BR.ft)}</b></div>
+        <div class="kv"><span>Custo por kg</span><b>${rkg(BR.ft / BR.peso)}</b><span>Distribuição (tabela)</span><b>${brl0(BR.dist)} · ${rkg(BR.dist / BR.peso)}/kg</b>
+        <span>Não distribuição</span><b class="ndv">${brl0(BR.nd)} · ${pct(BR.nd / BR.ft)}</b><span>Pago sem viagem atrelada</span><b class="ndv">${brl0(BR.semV)} · ${BR.semVn} lanç.</b>
+        <span>Peso</span><b>${kg(BR.peso)}</b><span>Viagens</span><b>${fmtN.format(BR.n)}</b></div>
+        <div class="split"><b style="width:${(BR.dist / BR.ft * 100).toFixed(1)}%;background:#2E8B4A"></b><b style="width:${(BR.nd / BR.ft * 100).toFixed(1)}%;background:#D08A06"></b></div>
+        <details><summary>Não distribuição por tipo</summary>${catList(BR.ndCat, BR.nd)}</details></div>
+      <div class="uflist">${lista.map(u => `<div class="ufitem${u.uf === mapUF ? ' on' : ''}"><button type="button" class="ufrow" data-uf="${esc(u.uf)}" aria-expanded="${u.uf === mapUF}">
+        <i class="dot" style="background:${cor(val(u))}"></i><span class="ufn"><b>${esc(u.uf)}</b> ${esc(NOME[u.uf] || '')}</span><span class="ufv">${brl0(u.ft)}<small>${esc(rkg(val(u)))}/kg · ${esc(pct(u.ndp))} não dist.</small></span></button>
+        ${u.uf === mapUF ? detUF(u) : ''}</div>`).join('')}</div>`;
+    const cols = [
+      {k: 'uf', l: 'UF', v: u => u.uf, h: u => `<b>${esc(u.uf)}</b>`},
+      {k: 'n', l: 'Viagens', n: 1, v: u => u.n},
+      {k: 'peso', l: 'Peso (kg)', n: 1, v: u => u.peso, f: v => fmtN.format(v)},
+      {k: 'dist', l: 'Distribuição', n: 1, v: u => u.dist, f: brl0},
+      {k: 'nd', l: 'Não distribuição', n: 1, v: u => u.nd, f: brl0},
+      {k: 'ndp', l: '% não dist.', n: 1, v: u => u.ndp, f: pct},
+      {k: 'ft', l: 'Frete total', n: 1, v: u => u.ft, f: brl0},
+      {k: 'rkgd', l: 'R$/kg dist.', n: 1, v: u => u.rkgd, f: rkg},
+      {k: 'rkg', l: 'R$/kg total', n: 1, v: u => u.rkg, f: rkg}
+    ];
+    const sort = {k: 'ft', d: -1};
+    $('#painel').innerHTML = `<div class="bar"><h2 style="margin:0" id="mapa-h">Custo para atender cada estado</h2>
+      <label class="f">Custo por kg considerado<select id="mapMet"><option value="rkg" ${mapMet === 'rkg' ? 'selected' : ''}>Frete total ÷ peso</option><option value="rkgd" ${mapMet === 'rkgd' ? 'selected' : ''}>Só distribuição ÷ peso</option></select></label></div>
+      <div class="mapgrid"><div class="mapbox" id="mapbox">${svg}${leg}<div class="mtip" id="mtip" hidden></div></div><div class="mapside">${side}</div></div>
+      <p class="note">O frete de cada viagem é rateado entre os estados atendidos pelo peso das notas. Valores pagos sem viagem ou nota atrelada (lançamentos manuais, coletas, diárias avulsas) entram na conta Brasil como não distribuição, mas não são atribuídos a nenhum estado.</p>
+      <div style="margin-top:14px">${table('tUF', cols, rows, {sort, stack: true})}</div>`;
+    $('#mapMet').onchange = e => { mapMet = e.target.value; render(); };
+    const tip = $('#mtip'), box = $('#mapbox');
+    const pick = uf => { mapUF = mapUF === uf ? '' : uf; render(); const it = document.querySelector('.ufitem.on'); if (it) it.scrollIntoView({block: 'nearest'}); };
+    box.querySelectorAll('.ufg').forEach(g => {
+      const uf = g.dataset.uf, u = U[uf];
+      g.onclick = () => pick(uf);
+      g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(uf); } };
+      g.onmousemove = e => { const r = box.getBoundingClientRect(); tip.hidden = false; tip.innerHTML = `<b>${esc(uf)} · ${esc(NOME[uf] || '')}</b><br>${u ? `Custo por kg: ${esc(rkg(val(u)))}<br>Frete ${esc(brl0(u.ft))} · ${esc(kg(u.peso))}<br>Não distribuição ${esc(pct(u.ndp))}` : 'Sem entregas no filtro'}`;
+        tip.style.left = Math.max(0, Math.min(e.clientX - r.left + 12, r.width - 200)) + 'px'; tip.style.top = (e.clientY - r.top + 12) + 'px'; };
+      g.onmouseleave = () => { tip.hidden = true; };
+    });
+    document.querySelectorAll('.ufrow').forEach(b => b.onclick = () => pick(b.dataset.uf));
+    document.querySelectorAll('.mapVer').forEach(b => b.onclick = () => { $('#fQ').value = '/' + b.dataset.uf; go('viagens'); });
+    wireTable('tUF', cols, {sort});
+    document.querySelectorAll('#tUF tbody tr').forEach(tr => { const td = tr.querySelector('td b'); if (td) { tr.classList.add('click'); tr.onclick = () => { mapUF = td.textContent; render(); window.scrollTo({top: 0}); }; } });
+  },
+  param() {
+    const mods = Object.keys(R.cap);
+    const g = R.grade || {}, gm = ['FIORINO', 'HR', 'VC', 'TQ', 'TC', 'TR', 'BT', 'SR'];
+    const fr = R.franquia || {};
+    $('#painel').innerHTML = `<div class="params">
+      <div><h2 id="capacidade">Capacidade por modal (kg)</h2>${mods.map(m => `<label>${esc(m)}<input type="number" min="1" step="50" data-cap="${esc(m)}" value="${R.cap[m]}"></label>`).join('')}
+        <p class="note">Vem da aba APOIO da base de frete. Ajuste aqui se algum valor não representa o veículo real — a ocupação é recalculada na hora.</p></div>
+      <div><h2 id="tolerancias">Tolerâncias</h2>
+        <label>Tabela ±%<input type="number" min="0" step="0.5" id="pTol" value="${opts.tol * 100}"></label>
+        <label>Ocup. mín.%<input type="number" min="0" step="5" id="pMin" value="${opts.ocupMin * 100}"></label>
+        <label>Ocup. máx.%<input type="number" min="50" step="5" id="pMax" value="${opts.ocupMax * 100}"></label>
+        <button class="btn" id="pReset" type="button" style="margin-top:10px">Voltar ao padrão</button>
+        <h2 style="margin-top:24px" id="franquias">Franquia 200 km (SP e NT)</h2>
+        <table><thead><tr><th>Modal</th><th class="nn">Referência</th><th class="nn">Aceitos</th><th class="nn">KM adic.</th></tr></thead><tbody>${Object.entries(fr).map(([m, f]) => `<tr><td>${esc(m)}</td><td class="nn">${brl(f.ref)}</td><td class="nn">${f.vals.map(v => fmt2.format(v)).join(' · ')}</td><td class="nn">${brl(f.kmAdic)}</td></tr>`).join('')}</tbody></table></div>
+      <div><h2 id="regras">Como cada viagem é conferida</h2><ol style="padding-left:18px;margin:0;font-size:15px">
+        <li><b>Tabela da rota</b>: o código da rota (sem sufixo -A/-B) é procurado na aba Tabela. Valores citados na observação (“Quando LOFIEGO 11000”) e na aba Variáveis também são aceitos.</li>
+        <li><b>Franquia 200 km</b>: rotas de SP e NT sem linha própria usam a franquia do modal pago (valor reajustado e valores anteriores aceitos).</li>
+        <li>Compara-se só o <b>frete de distribuição</b>; KM adicional, ajudante, diária etc. aparecem como adicionais.</li>
+        <li><b>Ocupação</b> = peso das notas ÷ capacidade do modal pago. <b>R$/kg</b> = frete total ÷ peso.</li>
+        <li><b>Duplicidade</b> = mesmo código de rota e mesma data em mais de uma viagem.</li></ol></div>
+    </div>
+    <h2 style="margin-top:28px" id="grade">Grade R$/km por região × modal (tabela da transportadora)</h2>
+    <div class="scroll" style="max-height:none"><table><thead><tr><th>Região</th>${gm.map(m => `<th class="nn">${m}</th>`).join('')}</tr></thead><tbody>${Object.keys(g).map(r => `<tr><td>${esc(r)}</td>${gm.map(m => `<td class="nn">${Number.isFinite(g[r][m]) ? fmt2.format(g[r][m]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    $('#painel').querySelectorAll('[data-cap]').forEach(i => i.onchange = () => { const v = +i.value; if (v > 0) { opts.cap[i.dataset.cap] = v; saveOpts(); recompute(); } });
+    $('#pTol').onchange = e => { opts.tol = Math.max(0, +e.target.value) / 100; saveOpts(); recompute(); };
+    $('#pMin').onchange = e => { opts.ocupMin = Math.max(0, +e.target.value) / 100; saveOpts(); recompute(); };
+    $('#pMax').onchange = e => { opts.ocupMax = Math.max(0.5, +e.target.value / 100); saveOpts(); recompute(); };
+    $('#pReset').onclick = () => { opts = {tol: 0.01, ocupMin: 0.5, ocupMax: 1.1, cap: {}}; saveOpts(); recompute(); };
+    EXPORT = null;
+  }
+};
+function ocTag(v) {
+  if (!Number.isFinite(v)) return '—';
+  const c = v > opts.ocupMax ? 't-bad' : v < opts.ocupMin ? 't-warn' : '';
+  return c ? `<span class="tag ${c}">${pct(v)}</span>` : pct(v);
+}
+
+// ---------- filtros: eventos ----------
+['#fDe', '#fAte', '#fReg', '#fMod', '#fTr', '#fGen'].forEach(s => $(s).addEventListener('change', () => { limit = {}; render(); }));
+let qt; $('#fQ').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { limit = {}; render(); }, 250); });
+$('#btnLimpar').onclick = () => { ['#fReg', '#fMod', '#fTr', '#fQ'].forEach(s => $(s).value = ''); $('#fGen').checked = true; tipoFilter = ''; flagFilter = ''; statusFilter = ''; recompute(true); };
+
+// ---------- exportação ----------
+let DL = null;
+if (WEB) DL = {save: async ({filename, data}) => { const u = URL.createObjectURL(data), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }};
+else (async () => { try { DL = await window.claude?.use?.('downloads'); } catch (e) { DL = null; } if (!DL) $('#btnCsv').textContent = '📋 Copiar (CSV)'; })();
+$('#btnCsv').onclick = async () => {
+  if (!EXPORT) { $('#btnCsv').textContent = 'Abra uma tabela para exportar'; setTimeout(() => $('#btnCsv').textContent = DL ? '📊 Exportar (CSV)' : '📋 Copiar (CSV)', 1800); return; }
+  const cell = v => { if (v == null || (typeof v === 'number' && !Number.isFinite(v))) return ''; if (typeof v === 'number') return String(Math.round(v * 100) / 100).replace('.', ','); const s = String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [EXPORT.cols.map(c => c.l).join(';')].concat(EXPORT.rows.map(r => EXPORT.cols.map(c => { let v = c.v(r); if (c.k === 'fl') v = r.flags.join(' | '); if (c.k === 'st') v = STATUS[r.status][0]; if (c.k === 'it') v = r.itens.map(i => i.v + ' ' + (i.placa || '')).join(' | '); return cell(v); }).join(';')));
+  const csv = '﻿' + lines.join('\r\n');
+  const name = 'auditoria-frete-' + EXPORT.name + '.csv';
+  try {
+    if (DL) { await DL.save({filename: name, data: new Blob([csv], {type: 'text/csv'})}); }
+    else { await navigator.clipboard.writeText(csv); $('#btnCsv').textContent = 'Copiado — cole no Excel'; setTimeout(() => $('#btnCsv').textContent = '📋 Copiar (CSV)', 2000); }
+  } catch (e) { $('#btnCsv').textContent = 'Exportação cancelada'; setTimeout(() => $('#btnCsv').textContent = DL ? '📊 Exportar (CSV)' : '📋 Copiar (CSV)', 2000); }
+};
+
+// ---------- upload ----------
+const dlg = $('#dlg');
+$('#btnUp').onclick = () => { $('#log').innerHTML = ''; dlg.showModal(); };
+$('#dlgX').onclick = () => dlg.close();
+$('#btnFile').onclick = () => $('#file').click();
+$('#file').onchange = e => handle([...e.target.files]);
+const dz = $('#dz');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('on'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('on'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('on'); handle([...e.dataTransfer.files]); });
+const log = (m, cls) => { const li = document.createElement('li'); li.textContent = m; if (cls) li.className = cls; $('#log').appendChild(li); return li; };
+let xlsxP = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve();
+  return xlsxP = xlsxP || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Não foi possível carregar o leitor de Excel.')); document.head.appendChild(s); });
+}
+const tick = () => new Promise(r => setTimeout(r, 30));
+async function handle(files) {
+  if (!files.length) return;
+  const li0 = log('Preparando leitor de planilhas…');
+  try { await loadXLSX(); li0.textContent = 'Leitor de planilhas pronto.'; } catch (e) { li0.textContent = e.message; li0.className = 'tag t-bad'; return; }
+  const next = Object.assign({}, DATA || {}); next.files = Object.assign({}, (DATA && DATA.files) || {});
+  const names = {base: 'Base de frete', prot: 'Protheus', prog: 'Programação', tab: 'Tabela de frete'};
+  let changed = 0;
+  for (const f of files) {
+    const li = log(`${f.name}: lendo ${fmtN.format(f.size / 1024)} KB…`); await tick();
+    try {
+      const buf = await f.arrayBuffer(); await tick();
+      const wbx = XLSX.read(buf, {type: 'array', cellDates: false, dense: true});
+      const wb = {};
+      for (const n of wbx.SheetNames) wb[n] = XLSX.utils.sheet_to_json(wbx.Sheets[n], {header: 1, raw: true, defval: null, blankrows: true});
+      const kind = E.identify(wb);
+      if (!kind) { li.textContent = `${f.name}: não reconheci o conteúdo (esperava base de frete, Protheus, programação ou tabela).`; li.className = 'tag t-bad'; continue; }
+      next[kind] = kind === 'base' ? E.parseBase(wb) : kind === 'prot' ? E.parseProt(wb) : kind === 'prog' ? E.parseProg(wb) : E.parseTab(wb);
+      next.files[kind] = f.name;
+      const n = next[kind].trips ? next[kind].trips.length : Object.keys(next[kind].rotas).length;
+      li.textContent = `${f.name}: ${names[kind]} — ${fmtN.format(n)} ${kind === 'tab' ? 'rotas na tabela' : 'viagens'}.`; li.className = 'tag t-ok';
+      changed++;
+    } catch (e) { li.textContent = `${f.name}: erro — ${e.message}`; li.className = 'tag t-bad'; }
+    await tick();
+  }
+  if (!changed) return;
+  DATA = next;
+  if (WEB) {
+    const m = mesDe(DATA);
+    if (!m) { log('Não consegui identificar o mês dos dados: envie a base de frete.', 'tag t-bad'); return; }
+    const li = log('Salvando ' + NOME_MES(m) + ' no banco…');
+    try {
+      await WEB.salvar(m, DATA); li.textContent = NOME_MES(m) + ' salvo: todos com acesso já veem estes dados.'; li.className = 'tag t-ok';
+      const ms = await WEB.meses(); $('#selMes').innerHTML = ms.map(x => `<option value="${esc(x.mes)}">${esc(NOME_MES(x.mes))}</option>`).join(''); $('#mesBox').hidden = false; $('#selMes').value = m; MES = m;
+    } catch (e) { li.textContent = 'Não foi salvo no banco (' + (e.message || e) + '). Os dados valem só nesta tela.'; li.className = 'tag t-bad'; }
+  } else {
+    try { localStorage.setItem('frete-data', JSON.stringify(DATA)); } catch (e) { log('Aviso: os dados valem só nesta sessão (o navegador não guardou a cópia).'); }
+  }
+  limit = {}; flagFilter = ''; statusFilter = ''; openRow = null;
+  recompute(true);
+  log('Auditoria recalculada. Pode fechar esta janela.', 't-ok');
+}
+boot();
+}
+</script>
+</body>
+</html>
