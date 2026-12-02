@@ -42,7 +42,7 @@ O portal reconhece cada arquivo pelo conteúdo, lê tudo no navegador e calcula:
 
 Os dados ficam no projeto **torre-de-controle-nexxa**, tabela `frete_meses` (um registro por mês). O login é o mesmo da Torre de Controle.
 
-- **Quem vê:** perfis listados em `frete_perfis` — hoje `admin` e `fechamento`.
+- **Quem vê:** perfis listados em `frete_perfis` — hoje `admin`, `fechamento` e `financeiro`.
 - **Quem carrega arquivos:** quem vê e é editor na Torre.
 - Logins e perfis continuam sendo criados no SQL Editor com `public.criar_login(...)`, como na Torre.
 

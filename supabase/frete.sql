@@ -10,7 +10,8 @@ create table if not exists public.frete_perfis (
 alter table public.frete_perfis enable row level security;
 insert into public.frete_perfis (perfil, obs) values
   ('admin', 'Administrador'),
-  ('fechamento', 'Fechamento de Frete')
+  ('fechamento', 'Fechamento de Frete'),
+  ('financeiro', 'Financeiro')
 on conflict (perfil) do nothing;
 
 -- Um registro por mês com os dados lidos das 4 planilhas (base de frete, Protheus, programação, tabela)
@@ -54,5 +55,5 @@ revoke execute on function public.frete_pode_editar() from public, anon;
 grant execute on function public.frete_pode_ver() to authenticated;
 grant execute on function public.frete_pode_editar() to authenticated;
 
--- Para liberar outro perfil (ex.: financeiro):
---   insert into public.frete_perfis (perfil, obs) values ('financeiro', 'Financeiro');
+-- Para liberar outro perfil:
+--   insert into public.frete_perfis (perfil, obs) values ('perfil', 'Descrição');
