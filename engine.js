@@ -40,6 +40,8 @@
 
   const rotaCode = r => norm(r).replace(/\s/g, '');
   const rotaBase = r => rotaCode(r).replace(/-[A-Z0-9]{1,3}$/, '');
+  // transportadoras que operam crossdocking: ficam fora da conferência com a tabela de rotas
+  const CROSSDOCK = [/CARIOCARGA/i];
   const GENERIC = /^(BACKUP|COLETA|REPO|EXTRA|REENT|TRANSF|APOIO|AVULS)/;
   function genericCat(code) {
     const c = rotaCode(code);
@@ -389,6 +391,11 @@
       if (b.pesoRota > 0 && Math.abs(b.pesoRota - b.peso) > Math.max(5, b.peso * tolPeso)) fl.push('Peso rota ≠ soma das notas');
       if (p && Math.abs(p.peso - b.peso) > Math.max(5, b.peso * tolPeso)) fl.push('Peso ≠ Protheus');
       if (prot && !p && b.ft > 0) fl.push('Sem CT-e no Protheus');
+      // fora da auditoria: rotas quebradas (-A, -B…) para carros menores e crossdocking (Cariocarga)
+      t.quebrada = /-[A-Z0-9]{1,3}$/.test(b.rota);
+      t.cross = CROSSDOCK.some(re => re.test(b.transp || ''));
+      t.foraAud = t.quebrada ? 'Rota quebrada para carro menor' : t.cross ? 'Crossdocking (Cariocarga)' : '';
+      if (t.foraAud) { t.statusOrig = t.status; t.diffOrig = t.diff; t.status = 'fora'; t.diff = 0; t.flagsOrig = fl.slice(); fl.length = 0; }
       t.flags = fl;
       t.cid = b.cid;
       trips.push(t);
@@ -405,7 +412,7 @@
       }
       return out.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.rota < b.rota ? -1 : 1);
     }
-    const dupPago = dupGroups(trips, t => ({ v: t.v, transp: t.transp, placa: t.placa, modal: t.modal, peso: t.peso, fd: t.fd, ft: t.ft, extras: t.extras }));
+    const dupPago = dupGroups(trips.filter(t => !t.foraAud), t => ({ v: t.v, transp: t.transp, placa: t.placa, modal: t.modal, peso: t.peso, fd: t.fd, ft: t.ft, extras: t.extras }));
     dupPago.forEach(g => {
       const comFrete = g.itens.filter(i => i.fd > 0).length;
       g.tipo = comFrete >= 2 ? 'frete-duplo' : 'complementar';
@@ -413,13 +420,13 @@
       g.excesso = comFrete >= 2 ? g.itens.filter(i => i.fd > 0).sort((a, b) => b.fd - a.fd).slice(1).reduce((s, i) => s + i.fd, 0) : 0;
       g.placas = new Set(g.itens.map(i => i.placa)).size;
     });
-    const dupProg = dupGroups((prog ? prog.trips : []), t => ({ v: t.v, transp: t.transp, placa: t.placa, modal: t.modal, vol: t.vol, pago: baseBy.has(t.v) ? baseBy.get(t.v).ft : null }));
+    const dupProg = dupGroups((prog ? prog.trips : []).filter(t => !/-[A-Z0-9]{1,3}$/.test(t.rota) && !CROSSDOCK.some(re => re.test(t.transp || ''))), t => ({ v: t.v, transp: t.transp, placa: t.placa, modal: t.modal, vol: t.vol, pago: baseBy.has(t.v) ? baseBy.get(t.v).ft : null }));
     dupProg.forEach(g => { g.pagas = g.itens.filter(i => i.pago > 0).length; g.placas = new Set(g.itens.map(i => i.placa)).size; });
 
     // conciliação entre fontes
     const semFechamento = (prot ? prot.trips : []).filter(t => !baseBy.has(t.v)).map(t => ({ v: t.v, d: t.d, rota: t.rota, transp: t.transp, peso: t.peso, docs: t.docs, prog: progBy.has(t.v) }));
     const progSemFech = (prog ? prog.trips : []).filter(t => t.v != null && !baseBy.has(t.v) && !protBy.has(t.v)).map(t => ({ v: t.v, d: t.d, rota: t.rota, transp: t.transp, modal: t.modal, vol: t.vol }));
-    const pagoSemSistema = trips.filter(t => (prot && !protBy.has(t.v)) && (prog && !progBy.has(t.v))).map(t => ({ v: t.v, d: t.d, rota: t.rota, transp: t.transp, ft: t.ft, tipo: t.tipo }));
+    const pagoSemSistema = trips.filter(t => !t.foraAud && (prot && !protBy.has(t.v)) && (prog && !progBy.has(t.v))).map(t => ({ v: t.v, d: t.d, rota: t.rota, transp: t.transp, ft: t.ft, tipo: t.tipo }));
 
     return { trips, dupPago, dupProg, semFechamento, progSemFech, pagoSemSistema, cap, grade: tab ? tab.grade : {}, franquia: tab ? tab.franquia : {}, extraLabel: EXTRA_LABEL,
       fontes: { base: !!base, prot: !!prot, prog: !!prog, tab: !!tab } };

@@ -291,7 +291,7 @@ const dBR = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) 
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const STATUS = {
   'ok': ['Conforme tabela', 't-ok'], 'ok-alt': ['Conforme (valor alternativo)', 't-ok'], 'acima': ['Acima da tabela', 't-bad'],
-  'abaixo': ['Abaixo da tabela', 't-warn'], 'sem-ref': ['Sem referência', 't-mut'], 'so-adicionais': ['Só adicionais', 't-mut'], 'sem-valor': ['Sem valor pago', 't-mut']
+  'abaixo': ['Abaixo da tabela', 't-warn'], 'sem-ref': ['Sem referência', 't-mut'], 'so-adicionais': ['Só adicionais', 't-mut'], 'sem-valor': ['Sem valor pago', 't-mut'], 'fora': ['Fora da auditoria', 't-mut']
 };
 const BAD = new Set(['Acima da tabela', 'Ocupação acima da capacidade', 'Frete pago sem peso', 'Peso rota ≠ soma das notas']);
 
@@ -396,6 +396,7 @@ function anomalias(T, dups) {
   const L = [];
   const add = (o) => L.push(Object.assign({cls: 't-warn', fin: Number.isFinite(o.valor) && Math.abs(o.valor) >= 0.01}, o));
   for (const t of T) {
+    if (t.foraAud) continue;   // rotas quebradas (-A, -B…) e crossdocking: fora da auditoria
     const base = {d: t.d, rota: t.rota, viag: String(t.v), transp: t.transp};
     if (t.status === 'acima') add(Object.assign({}, base, {chave: 'acima:' + t.v, tipo: 'Acima da tabela', cls: 't-bad', valor: t.diff, det: `Pago ${brl(t.fd)} · tabela ${brl(t.refUsada)} (${t.refSrc})`}));
     if (t.status === 'abaixo') add(Object.assign({}, base, {chave: 'abaixo:' + t.v, tipo: 'Abaixo da tabela', valor: t.diff, det: `Pago ${brl(t.fd)} · tabela ${brl(t.refUsada)} (${t.refSrc})`}));
@@ -418,6 +419,15 @@ function anomalias(T, dups) {
     else add({chave: 'dupc:' + g.rota + '|' + g.d, tipo: 'Rota repetida no dia (complementar)', d: g.d, rota: g.rota, viag: vs, transp: g.itens[0].transp, valor: NaN, det: `${g.n} viagens · total pago ${brl(g.valor)}`});
   }
   return L;
+}
+function foraHtml(T) {
+  const F = T.filter(t => t.foraAud); if (!F.length) return '';
+  const g = {}; F.forEach(t => { const o = g[t.foraAud] = g[t.foraAud] || {n: 0, ft: 0, rotas: new Set(), seria: 0, sn: 0}; o.n++; o.ft += t.ft; o.rotas.add(t.rota); if (t.statusOrig === 'acima') { o.seria += t.diffOrig; o.sn++; } });
+  const OBS = {'Rota quebrada para carro menor': 'Rotas com sufixo -A, -B… são a rota principal dividida em carros menores. Continuam no custo (R$/kg, mapa, distribuição), mas não entram na conferência com a tabela, nas duplicidades nem nos alertas.',
+    'Crossdocking (Cariocarga)': 'A Cariocarga opera o crossdocking do RJ (transferência em carreta até o cross e distribuição a partir dele). Os valores seguem o acordo do cross, então essas viagens continuam no custo, mas não entram na conferência com a tabela de rotas, nas duplicidades nem nos alertas.'};
+  return `<h2 style="margin-top:26px" id="fora-aud">Fora da auditoria</h2><div class="grid2">` + Object.entries(g).map(([k, o]) => `<section class="card"><h2>${esc(k)}</h2>
+    <div class="kv"><span>Viagens</span><b>${fmtN.format(o.n)}</b><span>Frete pago</span><b>${brl0(o.ft)}</b><span>Rotas</span><b>${fmtN.format(o.rotas.size)}</b>${o.sn ? `<span>Acima da tabela, se fossem conferidas</span><b>${o.sn} · ${brl0(o.seria)}</b>` : ''}</div>
+    <p class="note">${esc(OBS[k] || '')}</p></section>`).join('') + `</div>`;
 }
 function guardaJust() { if (!WEB) { try { localStorage.setItem('frete-just-' + (mesDe(DATA) || 'x'), JSON.stringify(JUST)); } catch (e) {} } }
 async function carregaJust() {
@@ -476,7 +486,7 @@ function render() {
     <div class="sc"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 7V4h8v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><h3>Ocupação média</h3></div>
       <div class="big">${pct(ocup)}</div><i class="meter"><b style="width:${Math.min(100, (ocup || 0) * 100).toFixed(1)}%"></b></i><div class="sub">${baixa} viagens abaixo de ${pct(opts.ocupMin)} · ${alta} acima de ${pct(opts.ocupMax)}</div></div>
     <div class="sc"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><h3>Conforme a tabela</h3></div>
-      <div class="big">${pct(T.filter(t => t.status === 'ok' || t.status === 'ok-alt').length / T.filter(t => ['ok', 'ok-alt', 'acima', 'abaixo'].includes(t.status)).length)}</div><div class="sub">das viagens com referência na tabela · ${T.filter(t => t.status === 'sem-ref').length} sem referência</div></div>
+      <div class="big">${pct(T.filter(t => t.status === 'ok' || t.status === 'ok-alt').length / T.filter(t => ['ok', 'ok-alt', 'acima', 'abaixo'].includes(t.status)).length)}</div><div class="sub">das viagens com referência na tabela · ${T.filter(t => t.status === 'sem-ref').length} sem referência · ${T.filter(t => t.foraAud).length} fora da auditoria (rotas quebradas e crossdocking)</div></div>
     <div class="sc warn"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8h7a3 3 0 010 6H8a3 3 0 000 6h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><h3>Adicionais nas rotas normais</h3></div>
       <div class="big">${brl0(ndAd)}</div><div class="sub">${pct(ndAd / ft)} do frete · atraso, diária, devolução, escolta, cross… nas rotas normais (KM adicional fica na distribuição)</div></div>
     <div class="sc bad"><div class="shead"><svg class="ico-s" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg><h3>Conciliação</h3></div>
@@ -607,7 +617,7 @@ const PANELS = {
       {k: 'ft', l: 'Frete total', n: 1, v: t => t.ft, f: brl},
       {k: 'nd', l: 'Não distrib.', n: 1, v: t => t.naoDist, h: t => t.naoDist > 0.5 ? `<span class="tag t-warn" title="${esc(Object.keys(t.ndCat || {}).join(', '))}">${esc(brl(t.naoDist))}</span>` : '—'},
       {k: 'rkg', l: 'R$/kg', n: 1, v: t => t.rkg, f: rkg},
-      {k: 'st', l: 'Tabela', v: t => t.status, h: t => stTag(t.status) + (t.diff ? `<br><b class="${t.diff > 0 ? 't-bad' : ''}" style="background:none">${t.diff > 0 ? '+' : ''}${brl(t.diff)}</b>` : '')},
+      {k: 'st', l: 'Tabela', v: t => t.status, h: t => stTag(t.status) + (t.foraAud ? `<small class="jpor">${esc(t.foraAud)}</small>` : '') + (t.diff ? `<br><b class="${t.diff > 0 ? 't-bad' : ''}" style="background:none">${t.diff > 0 ? '+' : ''}${brl(t.diff)}</b>` : '')},
       {k: 'fl', l: 'Alertas', v: t => t.flags.length, h: flagTags}
     ];
     const sort = {k: 'd', d: 1};
@@ -618,6 +628,7 @@ const PANELS = {
       return `<dl><div><dt>Placa</dt><dd>${esc(t.placa || '—')}</dd></div><div><dt>Documentos / peso Protheus</dt><dd>${t.docs} notas · ${Number.isFinite(t.pesoProt) ? kg(t.pesoProt) : 'sem CT-e'}</dd></div>
         <div><dt>Capacidade do modal</dt><dd>${kg(t.capacidade)}</dd></div><div><dt>Referência</dt><dd>${esc(t.refSrc)}${Number.isFinite(t.ref) ? ': ' + brl(t.ref) : ''}${t.refObs ? ' — ' + esc(t.refObs) : ''}</dd></div>
         <div><dt>Distribuição (tabela)</dt><dd>${brl(t.dist)}</dd></div><div><dt>Não distribuição</dt><dd>${t.naoDist > 0.5 ? esc(Object.entries(t.ndCat || {}).map(([k, v]) => k + ': ' + brl(v)).join(' · ')) : '—'}</dd></div>
+        ${t.foraAud ? `<div style="grid-column:1/-1"><dt>Observação da auditoria</dt><dd><b>${esc(t.foraAud)}</b> — viagem fora da conferência com a tabela e dos alertas${t.quebrada ? ' (rota principal ' + esc(t.rota.replace(/-[A-Z0-9]{1,3}$/, '')) + ' dividida em carros menores)' : ' (operação de crossdocking no RJ)'}.${t.statusOrig && t.statusOrig !== 'fora' ? ' Pela tabela seria: ' + esc(STATUS[t.statusOrig] ? STATUS[t.statusOrig][0] : t.statusOrig) + (t.diffOrig ? ' (' + esc(brl(t.diffOrig)) + ')' : '') + '.' : ''}</dd></div>` : ''}
         <div><dt>Adicionais</dt><dd>${esc(ex)}</dd></div><div><dt>Programação</dt><dd>${esc(pg)}</dd></div>
         <div style="grid-column:1/-1"><dt>Cidades</dt><dd>${esc(cids || '—')}</dd></div>${t.obs ? `<div style="grid-column:1/-1"><dt>Observação do fechamento</dt><dd>${esc(t.obs)}</dd></div>` : ''}</dl>`;
     };
@@ -844,7 +855,7 @@ const PANELS = {
         <div class="sc bad"><div class="shead"><h3>Cobrar transportadora</h3></div><div class="big">${brl0(sum(cobrar, a => Math.abs(a.valor)))}</div><div class="sub">${fmtN.format(cobrar.length)} anomalias a descontar ou cobrar</div></div>
       </div>
       <p class="note" style="margin:0 0 10px">Cada anomalia recebe uma situação e um texto. ${WEB ? 'Fica salvo no banco do mês e todos com acesso veem.' : 'Neste link do Claude fica salvo só neste navegador; na versão web (Vercel) fica no banco para todos.'} <span id="jMsg"></span></p>` +
-      table('tJust', cols, rows, {sort, key: a => a.chave, stack: true});
+      table('tJust', cols, rows, {sort, key: a => a.chave, stack: true}) + foraHtml(T);
     $('#jTipo').onchange = e => { justTipo = e.target.value; render(); };
     $('#jSt').onchange = e => { justSt = e.target.value; render(); };
     $('#jFin').onchange = e => { justSoValor = e.target.checked; justTipo = ''; render(); };
@@ -886,7 +897,8 @@ const PANELS = {
         <li><b>Franquia 200 km</b>: rotas de SP e NT sem linha própria usam a franquia do modal pago (valor reajustado e valores anteriores aceitos).</li>
         <li>Compara-se só o <b>frete de distribuição</b>; KM adicional, ajudante, diária etc. aparecem como adicionais.</li>
         <li><b>Ocupação</b> = peso das notas ÷ capacidade do modal pago. <b>R$/kg</b> = frete total ÷ peso.</li>
-        <li><b>Duplicidade</b> = mesmo código de rota e mesma data em mais de uma viagem.</li></ol></div>
+        <li><b>Duplicidade</b> = mesmo código de rota e mesma data em mais de uma viagem.</li>
+        <li><b>Fora da auditoria</b>: rotas com sufixo -A, -B… (rota quebrada para carros menores) e viagens da Cariocarga (crossdocking). Entram no custo, mas não na conferência com a tabela, nas duplicidades nem nos alertas.</li></ol></div>
     </div>
     <h2 style="margin-top:28px" id="grade">Grade R$/km por região × modal (tabela da transportadora)</h2>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Região</th>${gm.map(m => `<th class="nn">${m}</th>`).join('')}</tr></thead><tbody>${Object.keys(g).map(r => `<tr><td>${esc(r)}</td>${gm.map(m => `<td class="nn">${Number.isFinite(g[r][m]) ? fmt2.format(g[r][m]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -916,7 +928,7 @@ else (async () => { try { DL = await window.claude?.use?.('downloads'); } catch 
 $('#btnCsv').onclick = async () => {
   if (!EXPORT) { $('#btnCsv').textContent = 'Abra uma tabela para exportar'; setTimeout(() => $('#btnCsv').textContent = DL ? '📊 Exportar (CSV)' : '📋 Copiar (CSV)', 1800); return; }
   const cell = v => { if (v == null || (typeof v === 'number' && !Number.isFinite(v))) return ''; if (typeof v === 'number') return String(Math.round(v * 100) / 100).replace('.', ','); const s = String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const lines = [EXPORT.cols.map(c => c.l).join(';')].concat(EXPORT.rows.map(r => EXPORT.cols.map(c => { let v = c.v(r); if (c.k === 'fl') v = r.flags.join(' | '); if (c.k === 'st') v = STATUS[r.status][0]; if (c.k === 'it') v = r.itens.map(i => i.v + ' ' + (i.placa || '')).join(' | '); return cell(v); }).join(';')));
+  const lines = [EXPORT.cols.map(c => c.l).join(';')].concat(EXPORT.rows.map(r => EXPORT.cols.map(c => { let v = c.v(r); if (c.k === 'fl') v = r.flags.join(' | '); if (c.k === 'st') v = STATUS[r.status][0] + (r.foraAud ? ' – ' + r.foraAud : ''); if (c.k === 'it') v = r.itens.map(i => i.v + ' ' + (i.placa || '')).join(' | '); return cell(v); }).join(';')));
   const csv = '﻿' + lines.join('\r\n');
   const name = 'auditoria-frete-' + EXPORT.name + '.csv';
   try {

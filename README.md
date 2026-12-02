@@ -18,6 +18,7 @@ O portal reconhece cada arquivo pelo conteúdo, lê tudo no navegador e calcula:
 - **Rotas duplicadas**: mesmo código de rota na mesma data, no fechamento e na programação
 - **Conciliação** entre fechamento, Protheus e programação
 - **Justificativas**: todas as anomalias do mês (acima/abaixo da tabela, rotas duplicadas, pagos sem viagem, sem CT-e, sem valor na tabela, peso e modal divergentes, ocupação) com situação (pendente, em análise, justificado, cobrar transportadora) e texto, gravados por mês
+- **Fora da auditoria** (com observação): rotas com sufixo -A, -B… (rota quebrada para carros menores) e viagens da Cariocarga (crossdocking RJ) entram no custo, mas não na conferência com a tabela, nas duplicidades nem nos alertas. A lista de transportadoras de crossdocking fica em `CROSSDOCK`, no `engine.js`
 - **Mapa do Brasil** com o custo para atender cada estado (verde → vermelho pelo R$/kg) e a conta geral Brasil
 
 ## Estrutura
